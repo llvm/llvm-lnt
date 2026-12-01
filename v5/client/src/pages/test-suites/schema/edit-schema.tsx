@@ -359,6 +359,7 @@ function EditForm({ suite, schema, onClose, onMoved }: FormProps) {
         onDefaultBranch={(text) => {
           if (!locked) setDraft((current) => changeDefaultBranch(current, text))
         }}
+        branchesOf={suite}
         readOnly={locked}
       />
       <SchemaEditorTables draft={draft} onChange={setDraft} busy={locked} />

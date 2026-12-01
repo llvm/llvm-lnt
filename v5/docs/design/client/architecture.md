@@ -338,11 +338,12 @@ A combobox may list some of its suggestions in groups (see AR5). A group's
 heading is shown only while some suggestion under it is shown, so typing that
 matches none of a group's suggestions also hides its heading.
 
-A field edited in place (AR12) that takes any text, such as a commit's branch
-(DT3), may suggest values in a combobox whose value is its text. Typing filters
-the suggestions as AR9 says, and opening the list from its button or with
-ArrowDown lists them all. Picking a suggestion replaces the text and saves
-nothing; otherwise, Enter saves the text, as AR12 says.
+An input that takes any text, such as a commit's branch (DT3) or a suite's
+default branch (TS7), may suggest values in a combobox whose value is its text.
+Typing filters the suggestions as AR9 says, and opening the list from its button
+or with ArrowDown lists them all. Picking a suggestion replaces the text and
+saves nothing. An Enter that picks no suggestion closes the list, then acts as in
+a plain input: in a field edited in place, it saves (AR12).
 
 
 ## AR15: Commit Pickers
@@ -667,7 +668,8 @@ have an ordinal, then the branch names.
 suite's default branch: the schema's `default_branch` (see D4) when the list
 holds it, and otherwise the list's first entry. A `default_branch` that no
 commit with an ordinal is on yet, or misspelled, therefore never leaves a page
-empty while another branch has data.
+empty while another branch has data. The Schema tab warns of such a
+`default_branch` (see TS6, TS7).
 
 **Mark.** In the open list of such a control, the schema's `default_branch` is
 followed by a muted `default`, while it is the default: when the list holds it.

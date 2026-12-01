@@ -11,9 +11,12 @@ import type { components } from '../client/src/api/schema.d.ts'
 import { suitePath } from '../client/src/paths.ts'
 import { EXPERIMENT, HARDENED, MACOS, TAG, TAGGED_INFO, UNTRACKED } from '../tools/synthetic.ts'
 import { expect, json, test } from './fixtures.ts'
-import { ownSuite, withOwnSuite } from './own-suite.ts'
+import { ownSuite, withOwnSuite, type OwnRun } from './own-suite.ts'
 import { pickOption } from './select.ts'
 import { column, infoValue, rows, settled, table } from './tables.ts'
+
+/** The warning about a suite's default branch that none of its named branches is (TS6, TS7). */
+const UNLISTED = 'No commit with an ordinal is on this branch yet.'
 
 /** The accessible name of the Runs tab's search. */
 const RUNS_SEARCH = 'Search runs by machine, commit or UUID'
@@ -693,13 +696,14 @@ test.describe('the Schema tab', () => {
       await commitUrl.fill('https://git.example.com/commit/{commit}')
       await editor.getByRole('textbox', { name: 'Label' }).fill('')
       await editor.getByRole('textbox', { name: 'Display name', exact: true }).fill('Forge suite')
-      await editor.getByRole('textbox', { name: 'Default branch' }).fill(' main ')
+      await editor.getByRole('combobox', { name: 'Default branch' }).fill(' main ')
       await save.click()
 
       await expect(editor).toBeHidden()
       const suiteBox = page.getByRole('group', { name: 'Suite' })
       await expect(infoValue(suiteBox, 'Display name')).toHaveText('Forge suite')
-      await expect(infoValue(suiteBox, 'Default branch')).toHaveText('main')
+      // Which no commit is on: the suite has none.
+      await expect(infoValue(suiteBox, 'Default branch')).toHaveText(`main ⚠ ${UNLISTED}`)
       // The suite's chip is named by its display name (AR22).
       await expect(
         page.getByRole('navigation', { name: 'Test suites' }).getByRole('link', {
@@ -720,6 +724,53 @@ test.describe('the Schema tab', () => {
         commit_url: 'https://git.example.com/commit/{commit}',
         range_url: null,
       })
+    })
+  })
+
+  test("suggests a suite's branches for its default branch, noting one that none of them is", async ({
+    page,
+    request,
+    signIn,
+    tokenFor,
+  }, testInfo) => {
+    const tests = [{ name: 'bench', samples: [{}] }]
+    const runs: OwnRun[] = [
+      { machine: 'm1', commit: 'c1', ordinal: 1, branch: 'main', tests },
+      { machine: 'm1', commit: 'r1', ordinal: 1, branch: 'release/1.x', tests },
+    ]
+    await ownSuite(request, tokenFor, testInfo, runs, async (suite) => {
+      const patches: string[] = []
+      page.on('request', (sent) => {
+        if (sent.method() === 'PATCH') patches.push(sent.url())
+      })
+      await signIn(page, 'manage')
+      await page.goto(`${suitePath(suite)}?tab=schema`)
+      await page.getByRole('button', { name: 'Edit schema' }).click()
+      const editor = page.getByRole('region', { name: `Editing ${suite.project} › ${suite.suite}` })
+      const input = editor.getByRole('combobox', { name: 'Default branch' })
+      const note = editor.getByText(UNLISTED)
+
+      await input.fill('rel')
+      await page.getByRole('option', { name: 'release/1.x' }).click()
+      await expect(input).toHaveValue('release/1.x')
+      await expect(note).toHaveCount(0)
+
+      // Enter saves nothing, with the list open or closed.
+      await input.fill('release')
+      await expect(page.getByRole('option', { name: 'release/1.x' })).toBeVisible()
+      await input.press('Enter')
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      await input.fill('relase/1.x')
+      await expect(note).toBeVisible()
+      await input.press('Enter')
+      await expect(editor).toBeVisible()
+
+      // Still saved, and noted by the viewer too.
+      await editor.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(editor).toBeHidden()
+      const suiteBox = page.getByRole('group', { name: 'Suite' })
+      await expect(infoValue(suiteBox, 'Default branch')).toHaveText(`relase/1.x ⚠ ${UNLISTED}`)
+      expect(patches).toHaveLength(1)
     })
   })
 

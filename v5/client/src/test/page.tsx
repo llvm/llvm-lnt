@@ -227,19 +227,24 @@ export function mockMachines(respond: Respond<Schemas['MachineList']>) {
 }
 
 /**
- * Answer `GET /branches` with `names`, null for the commits without a branch, once `wait` has
- * resolved, if given.
+ * Answer `GET /branches` with `names`, null for the commits without a branch, or with what
+ * `respond` gives each time, names or a failure, once `wait` has resolved, if given. Returns the
+ * queries.
  */
 export function mockBranches(
-  names: (string | null)[],
+  names: (string | null)[] | Respond<(string | null)[] | Response>,
   { wait }: { wait?: () => Promise<void> } = {},
 ) {
+  const { queries, answer } = recording(typeof names === 'function' ? names : () => names)
   server.use(
-    mockApi('get', '/api/projects/{project}/suites/{suite}/branches', async () => {
+    mockApi('get', '/api/projects/{project}/suites/{suite}/branches', async ({ request }) => {
       await wait?.()
-      return HttpResponse.json({ items: names.map((name) => ({ name })) })
+      const answered = await answer(request)
+      if (answered instanceof Response) return answered
+      return HttpResponse.json({ items: answered.map((name) => ({ name })) })
     }),
   )
+  return queries
 }
 
 /** Answer `GET /trends` with `respond`'s items; returns its queries. */

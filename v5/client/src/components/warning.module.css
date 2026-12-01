@@ -1,0 +1,8 @@
+/* A warning: its text in the darker amber, to be read as easily as the page's, after an amber ⚠. */
+.warning {
+  color: var(--lnt-warning-text);
+}
+
+.mark {
+  color: var(--lnt-warning);
+}

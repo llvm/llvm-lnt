@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import { partialMatchKey, type Query, type QueryClient } from '@tanstack/react-query'
 import type { SuiteRef } from './suites'
 
 /**
@@ -27,6 +27,8 @@ export const queryKeys = {
    * lookups of a commit's resolution or of the one before it on a machine.
    */
   commits: (suite: SuiteRef) => [...queryKeys.suite(suite), 'commits'] as const,
+  /** The branches of the suite's commits with an ordinal (E3), under its commits. */
+  branches: (suite: SuiteRef) => [...queryKeys.commits(suite), 'branches'] as const,
   /** Everything read about the suite's runs: lists, whatever their filters, and details. */
   runs: (suite: SuiteRef) => [...queryKeys.suite(suite), 'runs'] as const,
   /**
@@ -59,16 +61,21 @@ export const queryKeys = {
  * changed while it fetches its data again. What a page shows is fetched again, unless `leaving`
  * says that it is the page about to leave the entity it deleted or renamed, which must not ask for
  * the entity again under the name it had, and drops what it read once it has gone (see
- * `forgetUnobserved`).
+ * `forgetUnobserved`). What is under `keep`, which the change cannot affect, is left alone.
  */
 export async function forgetSuite(
   queryClient: QueryClient,
   suite: SuiteRef,
-  { leaving }: { leaving: boolean },
+  { leaving, keep }: { leaving: boolean; keep?: readonly unknown[] },
 ): Promise<void> {
   const queryKey = queryKeys.suite(suite)
-  queryClient.removeQueries({ queryKey, type: 'inactive' })
-  await queryClient.invalidateQueries({ queryKey, refetchType: leaving ? 'none' : 'active' })
+  const predicate = keep && ((query: Query) => !partialMatchKey(query.queryKey, keep))
+  queryClient.removeQueries({ queryKey, type: 'inactive', predicate })
+  await queryClient.invalidateQueries({
+    queryKey,
+    refetchType: leaving ? 'none' : 'active',
+    predicate,
+  })
 }
 
 /**

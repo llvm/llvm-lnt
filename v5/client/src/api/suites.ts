@@ -223,7 +223,8 @@ export async function addSuite(
 
 /**
  * Put the changed `schema` of a suite of the project `project` in the list of projects, and forget
- * what was read from inside the suite, whose fields or metrics may have changed.
+ * what was read from inside the suite, whose fields or metrics may have changed: not the branches
+ * its commits are on, which a schema editor listing them would otherwise wait for (TS7).
  */
 export async function updateSuite(
   queryClient: QueryClient,
@@ -232,7 +233,7 @@ export async function updateSuite(
 ): Promise<void> {
   const suite = suiteRef(project, schema.name)
   await putSuite(queryClient, project, schema, suite)
-  await forgetSuite(queryClient, suite, { leaving: false })
+  await forgetSuite(queryClient, suite, { leaving: false, keep: queryKeys.branches(suite) })
 }
 
 /**
