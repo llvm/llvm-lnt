@@ -193,6 +193,49 @@ describe('Combobox with local suggestions', () => {
     expect(within(listbox()!).getByText('No matches.')).toBeInTheDocument()
   })
 
+  it('opens the list on a click in the input, with every suggestion while it holds its value', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MachinePicker initial={MACHINES[0]} />)
+
+    await user.click(input())
+    expect(options()).toEqual(['linux-x86_64', 'linux-aarch64', 'macos-arm64'])
+  })
+
+  it('lists the suggestions for the text typed on a click, as its button does', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MachinePicker />)
+
+    await user.type(input(), 'mac')
+    // Closed from its button, which keeps the text typed, and which the open list hides from roles.
+    await user.click(screen.getByText('▾'))
+    expect(listbox()).toBeNull()
+    await user.click(input())
+    expect(options()).toEqual(['macos-arm64'])
+  })
+
+  it('keeps the list open on a click in the input, unlike its button', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MachinePicker />)
+
+    // Opened by typing alone: `user.type` would click first.
+    await user.tab()
+    await user.keyboard('linux')
+    expect(listbox()).not.toBeNull()
+    await user.click(input())
+    expect(options()).toEqual(['linux-x86_64', 'linux-aarch64'])
+  })
+
+  it('opens the list as the user types, but not when the input is focused from the keyboard', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MachinePicker />)
+
+    await user.tab()
+    expect(input()).toHaveFocus()
+    expect(listbox()).toBeNull()
+    await user.keyboard('mac')
+    expect(options()).toEqual(['macos-arm64'])
+  })
+
   it('picks the suggestion whose text is exactly the one entered, without highlighting it', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()
@@ -841,6 +884,16 @@ describe('Combobox with server-side suggestions', () => {
     await waitFor(() => expect(options()).toHaveLength(4))
     expect(options()[3]).toBe('experiment-vectorizer-v2')
     expect(requests.seen).toEqual(['@', '@2'])
+  })
+
+  it('offers the first page of suggestions on a click in the input', async () => {
+    const requests = serveCommits()
+    const user = userEvent.setup()
+    renderWithProviders(<ServerCommitPicker />)
+
+    await user.click(input())
+    await waitFor(() => expect(options()).toEqual(['45c4124', '8bb5e21']))
+    expect(requests.seen).toEqual(['@'])
   })
 
   describe('when the server rejects a cursor (I2)', () => {
