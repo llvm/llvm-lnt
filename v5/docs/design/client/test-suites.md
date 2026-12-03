@@ -268,7 +268,11 @@ Range URL     --
 ```
 
 "Suite" shows the label of the suite's project (see AR22), and the suite's name, display name
-and default branch (see D4), each of the last two `--` when it has none.
+and default branch (see D4), each of the last two `--` when it has none. Once the suite's named
+branches are listed (`GET branches`, E3), anew each time the tab shows the schema, a default
+branch that is not one of them is followed by a warning, in amber after a ⚠: `No commit with an
+ordinal is on this branch yet.` (see AR25). If they cannot be listed, the tab shows neither the
+warning nor an error.
 
 Each table shows exactly the presentation keys its list accepts (see D4), so the three
 tables deliberately differ in their columns. Entries are shown by their `name`, with their
@@ -414,6 +418,12 @@ marks it as removed, with an undo button, and its name stays taken until the sch
 the reason given for refusing an added entry with that name is that an entry removed in this edit
 cannot be added again in the same edit. A removed entry cannot be dragged, and nothing can be
 dropped on it. The other entries move past it as if it were not there.
+
+The Default branch input suggests the suite's named branches (see AR14), from `GET branches`
+(E3), listed anew each time the editor opens. Enter in it saves nothing. Below it, the viewer's
+warning (see TS6) shows while the trimmed text is not empty and is not one of them, even when it
+is the stored default branch. If the branches cannot be listed, the warning's place says so, with
+a way to try again (see AR7).
 
 "Save" first applies every change to the schema in one
 `PATCH /api/projects/{project}/suites/{suite}/schema`, under the suite's current names, then, once

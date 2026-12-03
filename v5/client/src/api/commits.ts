@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { partialMatchKey, useQuery, type Query, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type Schemas } from './client'
 import { queryKeys } from './keys'
@@ -140,7 +141,7 @@ export type BranchName = string | null
 export function useBranches(suite: SuiteRef, enabled = true) {
   return useQuery({
     refetchOnMount: 'always',
-    queryKey: [...queryKeys.commits(suite), 'branches'],
+    queryKey: queryKeys.branches(suite),
     queryFn: async ({ signal }): Promise<BranchName[]> => {
       const { items } = await unwrap(
         api.GET('/api/projects/{project}/suites/{suite}/branches', {
@@ -152,6 +153,26 @@ export function useBranches(suite: SuiteRef, enabled = true) {
     },
     enabled,
   })
+}
+
+/**
+ * The suite's named branches (E3): undefined until they are listed anew, once the component reading
+ * them has mounted, rather than taken from an earlier list. `error` is set only once the latest
+ * listing since then has failed, and none is under way. Nothing is asked unless `enabled`.
+ */
+export function useNamedBranches(suite: SuiteRef, enabled = true) {
+  const { data, error, isFetchedAfterMount, isSuccess, isError, isFetching, refetch } =
+    useBranches(suite, enabled)
+  const current = isFetchedAfterMount && isSuccess
+  const names = useMemo(
+    () => (current ? data.filter((name) => name !== null) : undefined),
+    [current, data],
+  )
+  return {
+    names,
+    error: isFetchedAfterMount && isError && !isFetching ? error : null,
+    retry: () => void refetch(),
+  }
 }
 
 /** The `GET /commits` or `GET /series` filter (E3, E9) keeping only the commits of `branch`. */

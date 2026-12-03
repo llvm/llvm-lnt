@@ -10,6 +10,7 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
+import clsx from 'clsx'
 import { Button, ComboBox, ComboBoxStateContext, Input, type Key } from 'react-aria-components'
 import { List } from './combobox'
 import { FieldLabel } from './field-label'
@@ -35,6 +36,8 @@ interface Props {
   /** Shown as it is, but cannot be changed, and keeps the focus. */
   isReadOnly?: boolean
   inputRef?: Ref<HTMLInputElement>
+  /** More classes of the combobox as a whole, such as its width. */
+  className?: string
 }
 
 /** The suggestions in `all` that contain `query`, whatever its case (AR9): all of them for none. */
@@ -44,11 +47,11 @@ function matching(all: readonly Suggestion[], query: string): readonly Suggestio
 }
 
 /**
- * The input of a field edited in place (AR12) that takes any text, and suggests values for it
- * (AR14): its text is its value. Typing filters the suggestions, and opening the list from its
- * button or with ArrowDown lists them all. A pick replaces the text, and saves nothing. Enter picks
- * only a suggestion highlighted from the keyboard, and otherwise goes on to the form holding the
- * input, which it saves. Tab never picks.
+ * An input that takes any text, and suggests values for it (AR14): its text is its value. Typing
+ * filters the suggestions, and opening the list from its button or with ArrowDown lists them all. A
+ * pick replaces the text, and saves nothing. Enter picks only a suggestion highlighted from the
+ * keyboard, and otherwise closes the list and goes on as in a plain input: to the form holding the
+ * input, if any, which it submits, as a field edited in place (AR12) saves. Tab never picks.
  */
 export function TextCombobox({
   label,
@@ -59,6 +62,7 @@ export function TextCombobox({
   describedBy,
   isReadOnly,
   inputRef,
+  className,
 }: Props) {
   // The text the suggestions are filtered by: none, to list them all, while the input holds the
   // text it opened with, the suggestion last picked, or the text it held when the user opened the
@@ -91,7 +95,7 @@ export function TextCombobox({
 
   return (
     <ComboBox
-      className={shared.root}
+      className={clsx(shared.root, className)}
       value={null}
       onChange={onPick}
       inputValue={text}
@@ -143,9 +147,9 @@ function keyOf(target: EventTarget): string | null {
  * closes while nothing matches the text.
  *
  * React Aria handles Enter only to pick a suggestion the user highlighted from the keyboard. Any
- * other Enter closes the list and goes on to the form, unlike React Aria, which would pick the
- * suggestion under the pointer, and keep the form from seeing it while the list is open. Tab never
- * reaches React Aria, which would pick the suggestion highlighted.
+ * other Enter closes the list and goes on to the form holding the input, if any, unlike React Aria,
+ * which would pick the suggestion under the pointer, and keep the form from seeing it while the list
+ * is open. Tab never reaches React Aria, which would pick the suggestion highlighted.
  */
 function Field({
   closeListRef,
@@ -194,7 +198,7 @@ function Field({
     if (event.key !== 'Enter') return
     const highlighted = state.isOpen ? state.selectionManager.focusedKey : null
     if (highlighted !== null && highlighted !== hovered.current) return
-    // Not prevented, so that the form holding the input submits.
+    // Not prevented, so that the form holding the input, if any, submits.
     state.close()
     event.stopPropagation()
   }

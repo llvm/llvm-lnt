@@ -15,6 +15,7 @@ import { errorResponse, mockApi } from '../../test/mock-api'
 import {
   currentUrl,
   gate,
+  mockBranches,
   mockSuites,
   renderPage,
   projectList,
@@ -551,6 +552,7 @@ describe('creating the suite', () => {
     const confirm = answerLeaving(false)
     typeInto(suiteNameInput(), 'fresh')
     typeInto(screen.getByRole('textbox', { name: 'Display name' }), ' Fresh suite ')
+    // A plain input, which suggests nothing: the suite has no branches yet.
     typeInto(defaultBranchInput(), ' main ')
     addEntry('metric', 'size')
     await pickOption('Type of metric size', 'integer')
@@ -562,6 +564,8 @@ describe('creating the suite', () => {
     typeInto(screen.getByRole('textbox', { name: 'Label' }), ' Forge ')
     typeInto(screen.getByRole('textbox', { name: 'Commit URL' }), ' https://git.example.com/{commit}')
 
+    // Which the new suite's Schema tab then lists, to note a default branch none of them is.
+    mockBranches(['main'])
     fireEvent.click(createButton())
 
     await waitFor(() => expect(currentUrl()).toBe('/projects/llvm/suites/fresh?tab=schema'))

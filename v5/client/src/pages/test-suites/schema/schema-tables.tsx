@@ -1,7 +1,9 @@
 import type { HTMLAttributes, ReactNode, RefObject } from 'react'
-import type { Suite, SuiteSchema } from '../../../api/suites'
+import { useNamedBranches } from '../../../api/commits'
+import { refOf, type Suite, type SuiteSchema } from '../../../api/suites'
 import { DataTable, type Column } from '../../../components/data-table'
 import { InfoBox, InfoRow } from '../../../components/info-box'
+import { Warning } from '../../../components/warning'
 import { MISSING, yesNo } from '../../../format'
 import { projectLabel } from '../../../labels'
 import { formatUnit, type Metric } from '../../../schema'
@@ -75,6 +77,9 @@ const MACHINE_FIELD_COLUMNS: Column<MachineField>[] = [
 
 const nameOf = (entry: { name: string }) => entry.name
 
+/** The warning about a default branch that none of the suite's named branches is (TS6, TS7). */
+export const UNLISTED_DEFAULT_BRANCH = 'No commit with an ordinal is on this branch yet.'
+
 /** One list of a schema, under its heading, in the viewer and the editor alike. */
 export function SchemaList<Entry>(props: {
   list: ListName
@@ -146,6 +151,23 @@ export function SuiteBox(props: {
 }
 
 /**
+ * A suite's default branch, `--` when it has none, followed by a warning when none of the suite's
+ * named branches is that branch, once they are listed, and only if they can be (TS6). Not listed
+ * for a suite without a default branch.
+ */
+function DefaultBranch({ schema }: { schema: Suite }) {
+  const named = schema.default_branch
+  const { names } = useNamedBranches(refOf(schema), named !== null)
+  if (named === null) return MISSING
+  return (
+    <>
+      {named}
+      {names !== undefined && !names.includes(named) && <Warning>{UNLISTED_DEFAULT_BRANCH}</Warning>}
+    </>
+  )
+}
+
+/**
  * A schema's suite, its three lists, each with exactly the presentation keys it accepts, and its
  * repository, whose templates are text rather than links: they are not URLs until filled in (D4,
  * TS6).
@@ -159,7 +181,7 @@ export function SchemaTables({ schema }: { schema: Suite }) {
         project={projectLabel(schema.project)}
         name={schema.name}
         displayName={schema.display_name ?? MISSING}
-        defaultBranch={schema.default_branch ?? MISSING}
+        defaultBranch={<DefaultBranch schema={schema} />}
       />
       <SchemaList
         list="metrics"

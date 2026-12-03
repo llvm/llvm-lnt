@@ -13,13 +13,16 @@ import {
 } from 'react'
 import clsx from 'clsx'
 import { VisuallyHidden } from 'react-aria-components'
+import type { SuiteRef } from '../../../api/suites'
 import { ActionButton } from '../../../components/action-button'
+import { BranchCombobox, BranchNote } from '../../../components/branch-suggestions'
 import type { Column } from '../../../components/data-table'
 import { Reorderable, ReorderGrip } from '../../../components/drag-reorder'
 import { useReorderTarget } from '../../../components/drag-reorder-target'
 import { Select } from '../../../components/select'
+import { Warning } from '../../../components/warning'
 import type { UrlKey } from '../../../repository'
-import { RepositoryBox, SchemaList, SuiteBox } from './schema-tables'
+import { RepositoryBox, SchemaList, SuiteBox, UNLISTED_DEFAULT_BRANCH } from './schema-tables'
 import {
   addEntry,
   changeEntry,
@@ -369,13 +372,15 @@ interface SuiteFieldsProps {
   onDisplayName(displayName: string): void
   defaultBranch: string
   onDefaultBranch(defaultBranch: string): void
+  /** The suite whose named branches the default branch's input suggests: none when creating one. */
+  branchesOf?: SuiteRef
   readOnly: boolean
 }
 
 /**
  * The editor's suite, laid out as the viewer's (TS7): its project, and the inputs of its name,
  * checked as it is typed, and of its display name and default branch, free text, which the server
- * checks.
+ * checks. When editing a suite, the default branch's input suggests the suite's named branches.
  */
 export function SuiteFields({
   project,
@@ -387,6 +392,7 @@ export function SuiteFields({
   onDisplayName,
   defaultBranch,
   onDefaultBranch,
+  branchesOf,
   readOnly,
 }: SuiteFieldsProps) {
   return (
@@ -415,16 +421,62 @@ export function SuiteFields({
         />
       }
       defaultBranch={
-        <NameInput
-          label="Default branch"
-          className={styles.suiteInput}
-          value={defaultBranch}
-          problem={undefined}
-          readOnly={readOnly}
-          onValue={onDefaultBranch}
-        />
+        branchesOf === undefined ? (
+          <NameInput
+            label="Default branch"
+            className={styles.suiteInput}
+            value={defaultBranch}
+            problem={undefined}
+            readOnly={readOnly}
+            onValue={onDefaultBranch}
+          />
+        ) : (
+          <DefaultBranchInput
+            suite={branchesOf}
+            text={defaultBranch}
+            onChange={onDefaultBranch}
+            readOnly={readOnly}
+          />
+        )
       }
     />
+  )
+}
+
+/**
+ * The input of an existing suite's default branch, which suggests the suite's named branches, and
+ * warns below it when its text is none of them, even the stored default branch (TS7).
+ */
+function DefaultBranchInput({
+  suite,
+  text,
+  onChange,
+  readOnly,
+}: {
+  suite: SuiteRef
+  text: string
+  onChange(text: string): void
+  readOnly: boolean
+}) {
+  // The input and its note must agree on these.
+  const shared = { suite, noteId: useId() }
+  // Where Retry leaves the focus, as the button goes while the branches are listed again.
+  const inputRef = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <BranchCombobox
+        {...shared}
+        label="Default branch"
+        text={text}
+        onChange={onChange}
+        isReadOnly={readOnly}
+        inputRef={inputRef}
+        className={styles.suiteInput}
+      />
+      <BranchNote {...shared} text={text} onRetry={() => inputRef.current?.focus()}>
+        <Warning>{UNLISTED_DEFAULT_BRANCH}</Warning>
+      </BranchNote>
+    </>
   )
 }
 

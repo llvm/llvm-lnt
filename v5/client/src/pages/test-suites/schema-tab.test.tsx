@@ -21,6 +21,7 @@ import {
   gate,
   headersOf,
   main,
+  mockBranches,
   mockMachines,
   mockRuns,
   mockSuites,
@@ -33,6 +34,7 @@ import {
 } from '../../test/page'
 import { server } from '../../test/server'
 import { downloadFile } from './schema/download'
+import { UNLISTED_DEFAULT_BRANCH } from './schema/schema-tables'
 
 // The machines of a suite whose Runs tab a test ends up on, which name runs' machines (AR23).
 beforeEach(() => {
@@ -227,6 +229,7 @@ describe('the Schema tab', () => {
     const project = { name: 'llvm', display_name: 'LLVM' }
     const suite = { ...SUITE, display_name: 'Microbenchmarks', default_branch: 'main' }
     mockSuites([inProject(suite, project)])
+    mockBranches(['main'])
     renderPage('/projects/llvm/suites/libcxx?tab=schema')
 
     await table('Metrics')
@@ -240,6 +243,90 @@ describe('the Schema tab', () => {
         'Default branch' +
         'main',
     )
+  })
+
+  describe('notes a default branch that none of the named branches is', () => {
+    const NOTE = UNLISTED_DEFAULT_BRANCH
+    const suiteBox = () => screen.getByRole('group', { name: 'Suite' })
+
+    it('after the branch, once they are listed anew each time the tab shows', async () => {
+      const queries = mockBranches([null, 'Relase/19.x', 'release/19.x'])
+      mockSuites([{ ...SUITE, default_branch: 'relase/19.x' }, BARE_SUITE])
+      mockRuns(() => cursorPage([]))
+      renderPage('/projects/llvm/suites/libcxx?tab=schema')
+
+      await table('Metrics')
+      // Matched exactly.
+      expect(await within(suiteBox()).findByText(NOTE)).toBeInTheDocument()
+      expect(suiteBox()).toHaveTextContent(`Default branchrelase/19.x ⚠ ${NOTE}`)
+      // A warning, whose ⚠ assistive technology skips.
+      expect(within(suiteBox()).getByText('⚠')).toHaveAttribute('aria-hidden', 'true')
+      expect(queries).toHaveLength(1)
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Runs' }))
+      await screen.findByRole('table', { name: 'Runs' })
+      fireEvent.click(screen.getByRole('tab', { name: 'Schema' }))
+      await waitFor(() => expect(queries).toHaveLength(2))
+    })
+
+    it('only once they are listed anew, rather than from an earlier list', async () => {
+      // Listed before without the default branch, which a later commit is on.
+      mockBranches([])
+      mockSuites([{ ...SUITE, default_branch: 'main' }, BARE_SUITE])
+      mockRuns(() => cursorPage([]))
+      renderPage('/projects/llvm/suites/libcxx?tab=schema')
+      await table('Metrics')
+      expect(await within(suiteBox()).findByText(NOTE)).toBeInTheDocument()
+
+      const answer = gate()
+      mockBranches(['main'], { wait: () => answer.promise })
+      fireEvent.click(screen.getByRole('tab', { name: 'Runs' }))
+      await screen.findByRole('table', { name: 'Runs' })
+      fireEvent.click(screen.getByRole('tab', { name: 'Schema' }))
+      await table('Metrics')
+      await settle()
+      expect(within(suiteBox()).queryByText(NOTE)).toBeNull()
+      act(() => answer.open())
+      await settle()
+      expect(within(suiteBox()).queryByText(NOTE)).toBeNull()
+    })
+
+    it('of another suite once its chip is clicked, whatever was listed before', async () => {
+      mockBranches([])
+      const units = { ...UNITLESS, default_branch: 'main' }
+      mockSuites([{ ...SUITE, default_branch: 'main' }, BARE_SUITE, units])
+      const { queryClient } = renderPage('/projects/llvm/suites/libcxx?tab=schema')
+      await table('Metrics')
+      expect(await within(suiteBox()).findByText(NOTE)).toBeInTheDocument()
+      // Listed recently with `main`, which it no longer is on.
+      queryClient.setQueryData(queryKeys.branches({ project: 'llvm', suite: 'units' }), ['main'])
+
+      fireEvent.click(chipLink('Test suites', 'units'))
+      await waitFor(() => expect(suiteBox()).toHaveTextContent('Nameunits'))
+      expect(await within(suiteBox()).findByText(NOTE)).toBeInTheDocument()
+    })
+
+    it('not when it is one of them', async () => {
+      const queries = mockBranches([null, 'main'])
+      mockSuites([{ ...SUITE, default_branch: 'main' }, BARE_SUITE])
+      renderPage('/projects/llvm/suites/libcxx?tab=schema')
+
+      await waitFor(() => expect(queries).toHaveLength(1))
+      await settle()
+      expect(within(suiteBox()).queryByText(NOTE)).toBeNull()
+    })
+
+    it('nor says anything when they cannot be listed', async () => {
+      const queries = mockBranches(() => errorResponse(500, 'internal', 'Broken'))
+      mockSuites([{ ...SUITE, default_branch: 'relase/19.x' }, BARE_SUITE])
+      renderPage('/projects/llvm/suites/libcxx?tab=schema')
+
+      await waitFor(() => expect(queries.length).toBeGreaterThan(0))
+      await settle()
+      expect(within(suiteBox()).queryByText(NOTE)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(suiteBox()).toHaveTextContent(/Default branchrelase\/19\.x$/)
+    })
   })
 
   it('writes -- for a metric with no unit, as for an unset display name', async () => {

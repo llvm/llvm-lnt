@@ -23,6 +23,7 @@ import {
   currentUrl,
   gate,
   main,
+  mockBranches,
   mockMachines,
   mockRuns,
   mockSuites,
@@ -38,10 +39,13 @@ import {
 import { pickOption, selectButton } from '../../../test/select'
 import { dragByKeyboard, press } from '../../../test/drag-reorder'
 import { server } from '../../../test/server'
+import { UNLISTED_DEFAULT_BRANCH } from './schema-tables'
 
-// The machines of a suite whose Runs tab a test ends up on, which name runs' machines (AR23).
+// The machines of a suite whose Runs tab a test ends up on, which name runs' machines (AR23), and
+// the suite's branches, which the default branch's input suggests.
 beforeEach(() => {
   mockMachines(() => ({ items: [] }))
+  mockBranches([null, 'main', 'release/19.x'])
 })
 
 type Failure = ReturnType<typeof errorResponse>
@@ -608,7 +612,23 @@ describe("the suite's display name", () => {
 
 describe("the suite's default branch", () => {
   function defaultBranchInput() {
-    return within(editor()!).getByRole('textbox', { name: 'Default branch' })
+    return within(editor()!).getByRole('combobox', { name: 'Default branch' })
+  }
+
+  const NOTE = UNLISTED_DEFAULT_BRANCH
+  const note = () => within(editor()!).queryByText(NOTE)
+  const options = () => screen.queryAllByRole('option').map((option) => option.textContent)
+
+  /** Open the editor on libcxx, stored with the default branch `defaultBranch`. */
+  async function openOn(defaultBranch: string | null) {
+    signIn('manage')
+    const store = mockSuites([{ ...SUITE, default_branch: defaultBranch }, BARE_SUITE])
+    mockFresh(store)
+    renderPage('/projects/llvm/suites/libcxx?tab=schema')
+    await waitFor(() => expect(editButton()).toBeEnabled())
+    fireEvent.click(editButton())
+    const input = await screen.findByRole('combobox', { name: 'Default branch' })
+    return { store, input }
   }
 
   it('starts as stored, and is sent alone once changed, then shown saved', async () => {
@@ -626,13 +646,7 @@ describe("the suite's default branch", () => {
   })
 
   it('is cleared by emptying it, and left alone when only its spaces change', async () => {
-    signIn('manage')
-    const store = mockSuites([{ ...SUITE, default_branch: 'main' }, BARE_SUITE])
-    mockFresh(store)
-    renderPage('/projects/llvm/suites/libcxx?tab=schema')
-    await waitFor(() => expect(editButton()).toBeEnabled())
-    fireEvent.click(editButton())
-    const input = await screen.findByRole('textbox', { name: 'Default branch' })
+    const { store, input } = await openOn('main')
     expect(input).toHaveValue('main')
     const sent = mockPatch(store, (schema) => ({ ...schema, default_branch: null }))
 
@@ -643,6 +657,107 @@ describe("the suite's default branch", () => {
 
     await waitFor(() => expect(editor()).not.toBeInTheDocument())
     expect(sent).toEqual([{ body: { default_branch: null }, confirm: null }])
+  })
+
+  it("suggests the suite's named branches, listed anew each time the editor opens", async () => {
+    const queries = mockBranches([null, 'main', 'release/19.x'])
+    await openOn(null)
+    const user = userEvent.setup()
+    await user.click(within(editor()!).getByRole('button', { name: /Show suggestions/ }))
+    // No "No branch": emptying the input clears the default branch.
+    await waitFor(() => expect(options()).toEqual(['main', 'release/19.x']))
+    await user.click(screen.getByRole('option', { name: 'release/19.x' }))
+    expect(defaultBranchInput()).toHaveValue('release/19.x')
+    expect(queries).toHaveLength(1)
+
+    await user.click(within(editor()!).getByRole('button', { name: 'Cancel' }))
+    await user.click(editButton())
+    await waitFor(() => expect(queries).toHaveLength(2))
+  })
+
+  it('says when the text is none of the branches, even the one stored, which can still be saved', async () => {
+    const { store, input } = await openOn('unordered')
+    expect(await within(editor()!).findByText(NOTE)).toBeInTheDocument()
+
+    for (const [text, shown] of [
+      ['relase/19.x', true],
+      // Matched exactly.
+      ['Main', true],
+      ['main', false],
+      [' release/19.x ', false],
+      ['', false],
+      ['  ', false],
+      ['unordered', true],
+    ] as const) {
+      typeInto(input, text)
+      await waitFor(() => expect(note() !== null).toBe(shown))
+      // Described by the note only while it shows.
+      if (shown) expect(input).toHaveAccessibleDescription(NOTE)
+      else expect(input).not.toHaveAttribute('aria-describedby')
+    }
+
+    const sent = mockPatch(store, (schema) => ({ ...schema, default_branch: 'relase/19.x' }))
+    typeInto(input, 'relase/19.x')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(editor()).not.toBeInTheDocument())
+    expect(sent).toEqual([{ body: { default_branch: 'relase/19.x' }, confirm: null }])
+  })
+
+  it('saves nothing on Enter, with the list open or closed', async () => {
+    const { store, input } = await openOn(null)
+    const sent = mockPatch(store, (schema) => schema)
+    const user = userEvent.setup()
+
+    await user.type(input, 'rel')
+    await waitFor(() => expect(options()).toEqual(['release/19.x']))
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    await settle()
+
+    expect(sent).toEqual([])
+    expect(input).toHaveValue('rel')
+    expect(editor()).toBeInTheDocument()
+  })
+
+  it('closes once saved, without waiting for the branches to be listed again', async () => {
+    const listed = mockBranches([null, 'main'])
+    const { store, input } = await openOn(null)
+    await waitFor(() => expect(listed).toHaveLength(1))
+    const answer = gate()
+    mockBranches([null, 'main'], { wait: () => answer.promise })
+    const sent = mockPatch(store, (schema) => ({ ...schema, default_branch: 'main' }))
+
+    typeInto(input, 'main')
+    fireEvent.click(saveButton())
+
+    // A schema change leaves which branches the commits are on as it was.
+    await waitFor(() => expect(editor()).not.toBeInTheDocument())
+    expect(sent).toHaveLength(1)
+    act(() => answer.open())
+  })
+
+  it('says that the branches could not be listed, offering to try again', async () => {
+    let respond: () => (string | null)[] | Response | Promise<(string | null)[]> = () =>
+      errorResponse(400, 'invalid_request', 'The branches broke')
+    mockBranches(() => respond())
+    const { input } = await openOn('unordered')
+
+    const alert = await within(editor()!).findByRole('alert')
+    expect(alert).toHaveTextContent('Could not list the branches: The branches broke')
+    expect(note()).toBeNull()
+
+    const answer = gate()
+    respond = async () => {
+      await answer.promise
+      return ['main']
+    }
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    // Back in the input, as the button goes while the branches are listed again (AR7).
+    await waitFor(() => expect(within(editor()!).queryByRole('alert')).not.toBeInTheDocument())
+    expect(input).toHaveFocus()
+    act(() => answer.open())
+    expect(await within(editor()!).findByText(NOTE)).toBeInTheDocument()
   })
 })
 
@@ -1132,7 +1247,7 @@ describe('renaming or moving the suite', () => {
     expect(selectButton('Project', suiteBox())).toHaveTextContent('llvm')
     expect(nameInput()).toHaveValue('libcxx')
     expect(within(suiteBox()).getByRole('textbox', { name: 'Display name' })).toHaveValue('')
-    expect(within(suiteBox()).getByRole('textbox', { name: 'Default branch' })).toHaveValue('')
+    expect(within(suiteBox()).getByRole('combobox', { name: 'Default branch' })).toHaveValue('')
     // Above the entries, as in the viewer.
     expect(
       suiteBox().compareDocumentPosition(screen.getByRole('table', { name: 'Metrics' })) &
@@ -1307,7 +1422,7 @@ describe('renaming or moving the suite', () => {
     }))
     mockMove(store, { fail: () => errorResponse(409, 'retry', 'Try again.') })
     fireEvent.click(screen.getByRole('button', { name: 'Remove metric execution_time' }))
-    const defaultBranch = within(editor()!).getByRole('textbox', { name: 'Default branch' })
+    const defaultBranch = within(editor()!).getByRole('combobox', { name: 'Default branch' })
     typeInto(defaultBranch, 'main')
     await change(null, 'benchmarks')
     fireEvent.click(saveButton())
@@ -1324,7 +1439,7 @@ describe('renaming or moving the suite', () => {
     expect(nameInput()).toHaveValue('benchmarks')
     expect(nameInput()).not.toHaveAttribute('readonly')
     expect(rowsOf(await table('Metrics'))).toHaveLength(1)
-    expect(within(editor()!).getByRole('textbox', { name: 'Default branch' })).toHaveValue('main')
+    expect(within(editor()!).getByRole('combobox', { name: 'Default branch' })).toHaveValue('main')
 
     // Saving again asks the plain confirmation of the rename alone, and sends only that.
     const sent = mockMove(store)
