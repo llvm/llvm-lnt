@@ -6,6 +6,7 @@ import {
   chartBars,
   chartExtent,
   compareLayout,
+  positionsOf,
   ratioTicks,
   SHADOW_COLORS,
   shadowLook,
@@ -26,6 +27,39 @@ describe('chartBars', () => {
       comparedRow('opposite', -1, 1),
     ])
     expect(bars.map((bar) => bar.test)).toEqual(['b', 'a', 'c', 'd'])
+  })
+})
+
+describe('positionsOf', () => {
+  /** The bars of tests at `ratios`, sorted by them. */
+  const pointsAt = (...ratios: number[]) =>
+    chartBars(ratios.map((ratio, i) => comparedRow(`t${i}`, 1, ratio)))
+
+  it('leaves the slots a series lacks empty at its 0% crossing', () => {
+    expect(positionsOf(pointsAt(0.5, 0.9, 1.1, 2), 6)).toEqual([0, 1, 4, 5])
+  })
+
+  it('leaves them empty before the ratios of exactly 1', () => {
+    expect(positionsOf(pointsAt(0.5, 1, 1, 2), 6)).toEqual([0, 3, 4, 5])
+    expect(positionsOf(pointsAt(1, 1), 3)).toEqual([1, 2])
+  })
+
+  it('leaves them empty at the end of a series whose ratios are all on one side of 1', () => {
+    expect(positionsOf(pointsAt(0.5, 0.8, 0.9), 5)).toEqual([0, 1, 2])
+    expect(positionsOf(pointsAt(1.1, 1.2, 2), 5)).toEqual([2, 3, 4])
+  })
+
+  it('leaves none empty in a series filling the axis', () => {
+    expect(positionsOf(pointsAt(0.5, 1, 2), 3)).toEqual([0, 1, 2])
+    expect(positionsOf([], 0)).toEqual([])
+    expect(positionsOf([], 4)).toEqual([])
+  })
+
+  it('goes by the ratio, even where Delta % has another sign, with a negative baseline', () => {
+    // -1 to -2: Delta % is -100%, but the ratio, 2, is above 1.
+    const points = chartBars([comparedRow('neg', -1, -2), comparedRow('down', 2, 1)])
+    expect(points.map((point) => point.deltaPct)).toEqual([-50, -100])
+    expect(positionsOf(points, 4)).toEqual([0, 3])
   })
 })
 
@@ -91,7 +125,7 @@ describe('barTrace', () => {
   ])
 
   it('draws a bar per test at its log2 ratio, coloured by status', () => {
-    const trace = barTrace(bars)
+    const trace = barTrace(bars, [0, 1, 2, 3])
     expect(trace.x).toEqual([0, 1, 2, 3])
     expect(trace.y).toEqual([-1, Math.log2(1.0001), Math.log2(1.001), 1])
     expect((trace.marker as { color: string[] }).color).toEqual([
@@ -102,8 +136,12 @@ describe('barTrace', () => {
     ])
   })
 
+  it('draws the bars a slot wide, even apart, with empty slots between them (CP8)', () => {
+    expect(barTrace(bars, [0, 4, 5, 6])).toMatchObject({ x: [0, 4, 5, 6], width: 0.9 })
+  })
+
   it('gives each bar its test, ratio, values, Delta % and status, the test escaped', () => {
-    expect((barTrace(bars).customdata as unknown as string[][])[0]).toEqual([
+    expect((barTrace(bars, [0, 1, 2, 3]).customdata as unknown as string[][])[0]).toEqual([
       '&lt;b&gt;',
       '0.5000',
       '2',
@@ -115,12 +153,12 @@ describe('barTrace', () => {
   })
 
   it("gives a bar's status, with its interval or why it has none, then its details (CP3)", () => {
-    expect(hoverText(barTrace(bars), 1)).toBe(
+    expect(hoverText(barTrace(bars, [0, 1, 2, 3]), 1)).toBe(
       '<b>flat</b><br>Ratio: 1.0001<br>A: 1<br>B: 1<br>Delta %: +0.01%<br>' +
         'Status: Unchanged, 90% CI is [-1.00%, +2.00%]<br>' +
         '<i>Click for details</i><extra></extra>',
     )
-    expect(hoverText(barTrace(bars), 2)).toMatch(
+    expect(hoverText(barTrace(bars, [0, 1, 2, 3]), 2)).toMatch(
       /<br>Status: Inconclusive, only 1 run on side A<br><i>Click for details<\/i>/,
     )
   })
@@ -130,7 +168,7 @@ describe('shadowTrace', () => {
   const points = chartBars([comparedRow('a', 1, 2), comparedRow('b', 2, 1)])
 
   it('draws a line through the points, with the tooltip of a bar naming the shadow', () => {
-    const trace = shadowTrace(points, 0, 'Shadow: s › m › c', true)
+    const trace = shadowTrace(points, [0, 1], 0, 'Shadow: s › m › c', true)
     expect(trace).toMatchObject({ type: 'scatter', mode: 'lines+markers', x: [0, 1], y: [-1, 1] })
     expect(trace.marker).toMatchObject({ maxdisplayed: MAX_DISPLAYED_MARKERS })
     expect(hoverText(trace, 0)).toBe(
@@ -142,7 +180,7 @@ describe('shadowTrace', () => {
   })
 
   it('escapes the label, and keeps it out of the template', () => {
-    const trace = shadowTrace(points, 0, 'Shadow: s › <m&> › %{x}', true)
+    const trace = shadowTrace(points, [0, 1], 0, 'Shadow: s › <m&> › %{x}', true)
     expect((trace.customdata as unknown as string[][])[1][5]).toBe(
       '<br>Shadow: s › &lt;m&amp;&gt; › %{x}',
     )
@@ -151,7 +189,7 @@ describe('shadowTrace', () => {
 
   it('gives each of the shadows a colour, a marker and a dash of its own, apart from the statuses', () => {
     const looks = SHADOW_COLORS.map((_, i) => {
-      const { marker, line } = shadowTrace(points, i, '', true)
+      const { marker, line } = shadowTrace(points, [0, 1], i, '', true)
       expect(line?.color).toBe((marker as { color: string }).color)
       return { ...(marker as { color: string; symbol: string }), dash: line?.dash }
     })
@@ -165,15 +203,21 @@ describe('shadowTrace', () => {
       comparedRow('u', 1, 1, 'unchanged', interval(0.99, 1.01)),
       comparedRow('n', 1, 1),
     ]
-    const statuses = (barTrace(chartBars(everyStatus)).marker as { color: string[] }).color
+    const trace = barTrace(chartBars(everyStatus), [0, 1, 2, 3])
+    const statuses = (trace.marker as { color: string[] }).color
     expect(looks.some((look) => statuses.includes(look.color))).toBe(false)
   })
 })
 
 describe('compareLayout', () => {
   it('says when there is nothing to plot', () => {
-    const layout = compareLayout({ ticks: ratioTicks(-1, 1), revision: 'r', empty: true })
+    const layout = compareLayout({ ticks: ratioTicks(-1, 1), revision: 'r', empty: true, slots: 0 })
     expect(layout.annotations?.[0].text).toBe('No data to plot')
     expect(layout.uirevision).toBe('r')
+  })
+
+  it('fits the x-axis to its slots, whatever the distance between the bars (CP8)', () => {
+    const layout = compareLayout({ ticks: ratioTicks(-1, 1), revision: 'r', empty: false, slots: 5 })
+    expect(layout.xaxis?.autorangeoptions).toEqual({ clipmin: -0.5, clipmax: 4.5 })
   })
 })

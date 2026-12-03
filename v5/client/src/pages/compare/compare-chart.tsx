@@ -11,6 +11,7 @@ import {
   chartBars,
   chartExtent,
   compareLayout,
+  positionsOf,
   ratioTicks,
   shadowTrace,
   type Bar,
@@ -43,14 +44,15 @@ function zoomOf(event: PlotRelayoutEvent): [number, number] | null | undefined {
 }
 
 /**
- * The outline of `bar`, the `index`th, over the plot (CP5): drawn apart from the chart, so that
- * outlining another bar, as the pointer moves down the table, does not draw the chart again.
+ * The outline of `bar`, drawn at position `at` of the x-axis, over the plot (CP5): drawn apart from
+ * the chart, so that outlining another bar, as the pointer moves down the table, does not draw the
+ * chart again.
  */
-function Outline({ geometry, bar, index }: { geometry: PlotGeometry; bar: Bar; index: number }) {
+function Outline({ geometry, bar, at }: { geometry: PlotGeometry; bar: Bar; at: number }) {
   const { area } = geometry
   const half = (1 - BAR_GAP) / 2
-  const left = geometry.x(index - half) - area.left
-  const right = geometry.x(index + half) - area.left
+  const left = geometry.x(at - half) - area.left
+  const right = geometry.x(at + half) - area.left
   const [top, bottom] = [geometry.y(bar.y), geometry.y(0)].sort((a, b) => a - b)
   return (
     <svg
@@ -88,21 +90,26 @@ export function CompareChart({
 }: Props) {
   const bars = useMemo(() => chartBars(rows), [rows])
 
-  // How many tests the x-axis has: as many as the bars or the longest line (CP8).
-  const width = Math.max(bars.length, ...shadows.map((line) => line.points?.length ?? 0))
-  // Where the plot draws, to place a bar's outline and details over it, and whether the shadows'
-  // points have markers, while few enough tests are in view (CP8).
-  const { geometry, markers, onDraw } = useMarkers(width, revision)
+  // How many slots the x-axis has: as many as the bars or the longest line has tests, those with
+  // fewer leaving some empty (CP8).
+  const slots = Math.max(bars.length, ...shadows.map((line) => line.points?.length ?? 0))
+  // Where the bars are drawn on the x-axis, to place a bar's outline and details over it.
+  const positions = useMemo(() => positionsOf(bars, slots), [bars, slots])
+  // Where the plot draws, and whether the shadows' points have markers, while few enough slots are
+  // in view (CP8).
+  const { geometry, markers, onDraw } = useMarkers(slots, revision)
 
   // The traces, and the bars the first draws: Plotly reports an event with the trace it drew, which
   // may be one drawn before the latest render, while it is drawing again.
-  const trace = useMemo(() => barTrace(bars), [bars])
+  const trace = useMemo(() => barTrace(bars, positions), [bars, positions])
   const lines = useMemo(
     () =>
       shadows.flatMap(({ points, label }, i) =>
-        points?.length ? [shadowTrace(points, i, `Shadow: ${label}`, markers)] : [],
+        points?.length
+          ? [shadowTrace(points, positionsOf(points, slots), i, `Shadow: ${label}`, markers)]
+          : [],
       ),
-    [shadows, markers],
+    [shadows, slots, markers],
   )
   const drawn = useMemo(
     () => ({ data: [trace, ...lines], barsOf: new WeakMap<object, Bar[]>([[trace, bars]]) }),
@@ -127,8 +134,8 @@ export function CompareChart({
   const [low, high] = (zoomedOn === revision ? zoom : null) ?? extent
   const empty = bars.length === 0 && lines.length === 0
   const layout = useMemo(
-    () => compareLayout({ ticks: ratioTicks(low, high), revision, empty }),
-    [low, high, revision, empty],
+    () => compareLayout({ ticks: ratioTicks(low, high), revision, empty, slots }),
+    [low, high, revision, empty, slots],
   )
 
   const indexOf = useMemo(() => new Map(bars.map((bar, i) => [bar.test, i])), [bars])
@@ -168,9 +175,10 @@ export function CompareChart({
     setOpen(bar.test)
     return true
   }
-  const openAt = open === null ? undefined : indexOf.get(open)
+  const openIndex = open === null ? undefined : indexOf.get(open)
   let opened = null
-  if (geometry !== null && open !== null && openAt !== undefined) {
+  if (geometry !== null && open !== null && openIndex !== undefined) {
+    const openAt = positions[openIndex]
     const { area } = geometry
     // Beside the bar, on the side of the plot with the more room, from the bar's edge, so as not
     // to cover it, but from no further than the middle of the plot, where a wide bar's edge may
@@ -191,7 +199,7 @@ export function CompareChart({
         at={{ x, y: area.top, side: right ? 'right' : 'left', align: 'start' }}
         onClose={close}
       >
-        {details(bars[openAt])}
+        {details(bars[openIndex])}
       </ChartDialog>
     )
   }
@@ -210,7 +218,7 @@ export function CompareChart({
         onDraw={onDraw}
       />
       {geometry !== null && emphasized !== undefined && (
-        <Outline geometry={geometry} bar={bars[emphasized]} index={emphasized} />
+        <Outline geometry={geometry} bar={bars[emphasized]} at={positions[emphasized]} />
       )}
       {opened}
     </div>
