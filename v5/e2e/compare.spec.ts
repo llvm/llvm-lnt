@@ -754,3 +754,55 @@ test('overlays sides B pinned on the chart, keeping them on a swap', async ({ pa
   await expect(page.getByRole('button', { name: /^Dismiss the shadow / })).toBeFocused()
   expect(shadows()).toEqual([`libcxx/benchmarks/${LINUX}/${EXPERIMENT}`])
 })
+
+test('leaves the slots the bars lack empty, the bars a slot wide, the axis fitting the slots (CP8)', async ({
+  page,
+  request,
+  tokenFor,
+}, testInfo) => {
+  const run = (commit: string, ordinal: number, values: Record<string, number>) => ({
+    machine: 'm1',
+    commit,
+    ordinal,
+    tests: Object.entries(values).map(([name, value]) => ({
+      name,
+      samples: [{ execution_time: value }],
+    })),
+  })
+  // Two bars, one on either side of 0%, apart, and a line of five tests.
+  const runs = [
+    run('c1', 1, { down: 1, up: 1, t1: 1, t2: 1, t3: 1 }),
+    run('c2', 2, { down: 0.5, up: 2 }),
+    run('c3', 3, { down: 0.8, up: 1.5, t1: 0.9, t2: 1.1, t3: 1.2 }),
+  ]
+  await ownSuite(request, tokenFor, testInfo, runs, async ({ project, suite }) => {
+    await page.goto(
+      `/compare?project_a=${project}&suite_a=${suite}&machine_a=m1&commit_a=c1` +
+        `&project_b=${project}&suite_b=${suite}&machine_b=m1&commit_b=c2` +
+        `&metric=execution_time&shadow=${project}/${suite}/m1/c3`,
+    )
+    await expect(page.getByRole('list', { name: 'Shadows' })).toContainText('· 5 tests')
+    const drawn = () =>
+      plotOf(page).evaluate((element) =>
+        (element as PlotDiv)._fullData.map((trace) => ({ name: trace.name, x: trace.x })),
+      )
+    await expect.poll(drawn).toEqual([
+      { name: 'comparison', x: [0, 4] },
+      { name: 'shadow 1', x: [0, 1, 2, 3, 4] },
+    ])
+
+    // Plotly would fit the bars, and pad the axis, to the distance between them: four slots.
+    const { range, slot } = await plotOf(page).evaluate((element) => {
+      const { xaxis } = (element as PlotDiv)._fullLayout
+      return { range: xaxis.range, slot: xaxis.d2p(1) - xaxis.d2p(0) }
+    })
+    expect(range).toEqual([-0.5, 4.5])
+    // It rounds the bars' edges to whole pixels.
+    const bars = plotOf(page).locator('.barlayer .point')
+    await expect(bars).toHaveCount(2)
+    for (const bar of await bars.all()) {
+      const { width } = (await bar.boundingBox())!
+      expect(Math.abs(width - 0.9 * slot)).toBeLessThan(2)
+    }
+  })
+})

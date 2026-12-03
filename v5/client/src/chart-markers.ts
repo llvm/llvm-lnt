@@ -25,9 +25,9 @@ export function markerOf(index: number): (typeof MARKERS)[number] {
 }
 
 /**
- * At most how many positions of the x-axis -- the Graph's commits (GR1), Compare's tests (CP8) --
- * can be in view for the traces' points to have markers. Beyond, the markers are too close
- * together to tell apart, and drawing one per point is what makes a large chart slow to draw.
+ * At most how many positions of the x-axis -- the Graph's commits (GR1), Compare's slots, empty or
+ * not (CP8) -- can be in view for the traces' points to have markers. Beyond, the markers are too
+ * close together to tell apart, and drawing one per point is what makes a large chart slow to draw.
  */
 export const MARKED_POSITIONS = 200
 
