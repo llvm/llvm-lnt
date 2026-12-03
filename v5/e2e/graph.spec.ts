@@ -173,14 +173,19 @@ test('restores the chart from its URL, after a reload too', async ({ page }) => 
   await expect(page.getByText(/^1 of \d+ tests selected$/)).toBeVisible()
 })
 
-test("lists the tests of a Dashboard card's machines, and plots none", async ({ page }) => {
-  await page.goto('/')
+/** The Dashboard's Execution Time card of libc++ › Microbenchmarks (DA2). */
+function executionTimeCard(page: Page) {
   // Other tests create projects of their own, which the Dashboard lists too.
-  const card = page
+  return page
     .getByRole('main')
     .getByRole('region', { name: 'libc++', exact: true })
     .getByRole('region', { name: 'Microbenchmarks', exact: true })
     .getByRole('article', { name: 'Execution Time', exact: true })
+}
+
+test("lists the tests of a Dashboard card's machines, and plots none", async ({ page }) => {
+  await page.goto('/')
+  const card = executionTimeCard(page)
   await card.getByRole('link', { name: 'Execution Time', exact: true }).click()
 
   // On the card's branch, the commits without one, which the link names empty (GR14).
@@ -189,6 +194,23 @@ test("lists the tests of a Dashboard card's machines, and plots none", async ({ 
   )
   await expect(testBox(page, TEST)).not.toBeChecked()
   await expect(tracesOf(page)).toHaveCount(0)
+})
+
+test('lists the branches of a suite picked anew, though the Dashboard just listed them (GR1)', async ({
+  page,
+}) => {
+  await page.goto('/')
+  // Once the Dashboard has listed the suite's branches, which are then fresh in the cache.
+  await expect(selectButton(executionTimeCard(page), 'Branch of Execution Time')).toHaveText(
+    /^No branch/,
+  )
+  await page.getByRole('navigation').first().getByRole('link', { name: 'Graph', exact: true }).click()
+  await expect(page).toHaveURL('/graph')
+
+  await pickSuite(page, 'Suite', 'libc++', 'Microbenchmarks')
+  await expect(selectButton(page, 'Branch')).toContainText('No branch')
+  await expect(selectButton(page, 'Branch')).toBeEnabled()
+  await expect(page).toHaveURL('/graph?project=libcxx&suite=benchmarks&branch=')
 })
 
 test("shows a point's samples on hover, and keeps them with its details (GR10, GR11)", async ({

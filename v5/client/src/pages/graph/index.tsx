@@ -6,7 +6,7 @@ import {
   DEFAULT_AGGREGATION,
   type Aggregation,
 } from '../../aggregation'
-import { useBranches, type BranchName } from '../../api/commits'
+import { currentBranches, useBranches, type BranchName } from '../../api/commits'
 import { hasMachine, useMachineLabels, useMachineList } from '../../api/machines'
 import { useMarkedRegressions } from '../../api/regressions'
 import { useScaffold } from '../../api/scaffold'
@@ -195,11 +195,12 @@ function GraphPage() {
   )
 
   // The branch plotted, once the suite's branches are known: nothing is plotted until then, since
-  // the URL's could be dropped (GR1). Known once listed since the page was opened, rather than from
-  // a list cached before, which may lack a branch that a link leads to, such as one whose first
-  // commit has just been given an ordinal. Listing them again later leaves the chart as it is.
+  // the URL's could be dropped (GR1). Known once listed since the suite was picked or the page was
+  // opened, rather than from a list cached before, which may lack a branch that a link leads to,
+  // such as one whose first commit has just been given an ordinal. Not from a cached list whose
+  // listing anew failed, which the page says instead.
   const branchList = useBranches(suite, schema !== undefined)
-  const branches = branchList.isFetchedAfterMount ? branchList.data : undefined
+  const branches = currentBranches(branchList)
   const asked = settings.branch === null ? undefined : branchOfKey(settings.branch)
   const defaultName = schema?.default_branch ?? null
   const plotted = (list: BranchName[]) =>
@@ -210,10 +211,7 @@ function GraphPage() {
   // (GR1). Not while the suites are listed again, whose schema may name another default.
   const write = (list: BranchName[]) => (list.length === 0 ? null : branchKey(plotted(list)))
   useDropUnusable(
-    {
-      data: branches,
-      isSuccess: branchList.isSuccess && branches !== undefined && !suites.isFetching,
-    },
+    { data: branches, isSuccess: branches !== undefined && !suites.isFetching },
     (list) => settings.branch === write(list),
     () => update({ branch: write(branches!) }),
   )
@@ -221,7 +219,7 @@ function GraphPage() {
   let unpickable: string | undefined
   if (branches && !hasNamedBranch(branches)) {
     unpickable = "This suite's commits with an ordinal are on no branch."
-  } else if (branches === undefined && branchList.isError && !branchList.isFetching) {
+  } else if (branchList.isError && !branchList.isFetching) {
     unpickable = 'The branches could not be listed.'
   }
   const branchChoices = useMemo(
@@ -495,7 +493,7 @@ function GraphPage() {
           </div>
         </div>
       </ControlsPanel>
-      {branchList.isError && (
+      {branchList.isError && !branchList.isFetching && (
         <ErrorMessage
           context="The branches could not be listed"
           error={branchList.error}

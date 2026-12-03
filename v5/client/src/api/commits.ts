@@ -1,5 +1,11 @@
 import { useMemo } from 'react'
-import { partialMatchKey, useQuery, type Query, type QueryClient } from '@tanstack/react-query'
+import {
+  partialMatchKey,
+  useQuery,
+  type Query,
+  type QueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import { api, unwrap, type Schemas } from './client'
 import { queryKeys } from './keys'
 import type { paths } from './schema'
@@ -134,13 +140,15 @@ export type BranchName = string | null
 /**
  * The branches of the suite's commits with an ordinal (E3): null first, if some have no branch,
  * then the names, by code point. Under the suite's commits, so that a change to a commit's branch
- * or ordinal marks it stale (see `commitChanged`). Listed again whenever a page that reads them
- * opens, however recently they were, so that a page can tell once they are current (see
- * `isFetchedAfterMount`). Nothing is asked unless `enabled`.
+ * or ordinal marks it stale (see `commitChanged`). Listed again whenever a component starts reading
+ * a suite's branches -- it mounts, is given another suite, or is first enabled -- however recently
+ * they were, so that it can tell once they are current (see `currentBranches`). Nothing is asked
+ * unless `enabled`.
  */
 export function useBranches(suite: SuiteRef, enabled = true) {
   return useQuery({
-    refetchOnMount: 'always',
+    // Always stale, rather than `refetchOnMount: 'always'`, which a change of suite ignores.
+    staleTime: 0,
     queryKey: queryKeys.branches(suite),
     queryFn: async ({ signal }): Promise<BranchName[]> => {
       const { items } = await unwrap(
@@ -156,18 +164,24 @@ export function useBranches(suite: SuiteRef, enabled = true) {
 }
 
 /**
- * The suite's named branches (E3): undefined until they are listed anew, once the component reading
- * them has mounted, rather than taken from an earlier list. `error` is set only once the latest
- * listing since then has failed, and none is under way. Nothing is asked unless `enabled`.
+ * The branches of `list`, from `useBranches`, once current: listed since the component reading them
+ * started reading this suite's, rather than taken from an earlier list. Undefined until then, and
+ * once the latest listing since then has failed.
+ */
+export function currentBranches(list: UseQueryResult<BranchName[]>): BranchName[] | undefined {
+  return list.isFetchedAfterMount && list.isSuccess ? list.data : undefined
+}
+
+/**
+ * The suite's named branches (E3), once current (see `currentBranches`), and undefined until then.
+ * `error` is set only once the latest listing since then has failed, and none is under way. Nothing
+ * is asked unless `enabled`.
  */
 export function useNamedBranches(suite: SuiteRef, enabled = true) {
-  const { data, error, isFetchedAfterMount, isSuccess, isError, isFetching, refetch } =
-    useBranches(suite, enabled)
-  const current = isFetchedAfterMount && isSuccess
-  const names = useMemo(
-    () => (current ? data.filter((name) => name !== null) : undefined),
-    [current, data],
-  )
+  const list = useBranches(suite, enabled)
+  const current = currentBranches(list)
+  const names = useMemo(() => current?.filter((name) => name !== null), [current])
+  const { error, isFetchedAfterMount, isError, isFetching, refetch } = list
   return {
     names,
     error: isFetchedAfterMount && isError && !isFetching ? error : null,

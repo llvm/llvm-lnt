@@ -37,10 +37,10 @@ several metrics at once, each in a panel of its own.
   that the URL keeps showing it if the default changes: a missing `branch` only
   matters when the page is loaded. A suite with no commit with an ordinal lists
   no branch, and keeps none in the URL. Nothing is plotted until the branches are
-  listed, which the page does anew each time it is opened, rather than
-  trusting a list fetched before. Changing the branch keeps everything else:
-  the machines, the metrics, the selected tests, the baselines and the
-  highlighted commits.
+  listed, which the page does anew each time it is opened or a suite is picked,
+  rather than trusting a list fetched before. Changing the branch keeps
+  everything else: the machines, the metrics, the selected tests, the baselines
+  and the highlighted commits.
 
 - **Machine chip input**: The machine selector is a chip-based multi-select
   input: the user adds a machine by picking it from a combobox (see AR14), and
