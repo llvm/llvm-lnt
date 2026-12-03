@@ -15,6 +15,7 @@ import { Button, ComboBox, ComboBoxStateContext, Input, type Key } from 'react-a
 import { List } from './combobox'
 import { FieldLabel } from './field-label'
 import { NAVIGATION_KEYS } from './navigation-keys'
+import { openOnClick } from './open-on-click'
 import { Popover } from './popover'
 import { NO_SUGGESTIONS, type Suggestion, type Suggestions } from './suggestions'
 import shared from './dropdown.module.css'
@@ -48,8 +49,9 @@ function matching(all: readonly Suggestion[], query: string): readonly Suggestio
 
 /**
  * An input that takes any text, and suggests values for it (AR14): its text is its value. Typing
- * filters the suggestions, and opening the list from its button or with ArrowDown lists them all. A
- * pick replaces the text, and saves nothing. Enter picks only a suggestion highlighted from the
+ * filters the suggestions, and opening the list otherwise -- from its button, with ArrowDown or
+ * ArrowUp, or with a click in the input -- lists them all, even when the text matches none. A pick
+ * replaces the text, and saves nothing. Enter picks only a suggestion highlighted from the
  * keyboard, and otherwise closes the list and goes on as in a plain input: to the form holding the
  * input, if any, which it submits, as a field edited in place (AR12) saves. Tab never picks.
  */
@@ -66,7 +68,7 @@ export function TextCombobox({
 }: Props) {
   // The text the suggestions are filtered by: none, to list them all, while the input holds the
   // text it opened with, the suggestion last picked, or the text it held when the user opened the
-  // list from its button or with ArrowDown.
+  // list other than by typing.
   const whole = useRef(text)
   const [query, setQuery] = useState('')
   const queryOf = (next: string) => (next === whole.current ? '' : next.trim())
@@ -104,7 +106,7 @@ export function TextCombobox({
         setQuery(queryOf(next))
       }}
       onOpenChange={(open, trigger) => {
-        // From the button or with ArrowDown, rather than by typing.
+        // Other than by typing.
         if (open && trigger === 'manual') listAll(text)
       }}
       // Controlled items, which React Aria does not filter: they are.
@@ -143,8 +145,8 @@ function keyOf(target: EventTarget): string | null {
 
 /**
  * The input, its button and its list. The list opens when the user types text that leaves
- * something to show, as well as on ArrowDown and from the button, as React Aria opens it, and it
- * closes while nothing matches the text.
+ * something to show and on a click in the input, as well as on ArrowDown or ArrowUp and from the
+ * button, as React Aria opens it, and it closes while nothing matches the text.
  *
  * React Aria handles Enter only to pick a suggestion the user highlighted from the keyboard. Any
  * other Enter closes the list and goes on to the form holding the input, if any, unlike React Aria,
@@ -211,6 +213,7 @@ function Field({
         onInput={(event) => {
           if (state !== null && shows((event.target as HTMLInputElement).value)) state.open()
         }}
+        onClick={(event) => openOnClick(state, event)}
       >
         <div className={styles.inputBox}>{children}</div>
         <Button className={styles.button}>▾</Button>

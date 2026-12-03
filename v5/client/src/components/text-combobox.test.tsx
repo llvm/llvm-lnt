@@ -114,7 +114,7 @@ describe('TextCombobox', () => {
     expect(options()).toHaveLength(3)
   })
 
-  it('lists every suggestion when opened from its button or with ArrowDown, whatever the text', async () => {
+  it('lists every suggestion when opened from its button, with ArrowDown or with a click, whatever the text', async () => {
     const { user } = renderForm()
 
     await user.type(input(), 'relase')
@@ -128,6 +128,25 @@ describe('TextCombobox', () => {
 
     // Typing filters them again.
     await user.type(input(), '/1')
+    expect(listbox()).toBeNull()
+
+    await user.click(input())
+    expect(options()).toHaveLength(3)
+  })
+
+  it('keeps the list open on a click in the input, filtered by the text typed', async () => {
+    const { user } = renderForm()
+
+    await user.type(input(), 'rel')
+    await user.click(input())
+    expect(options()).toEqual(['release/19.x', 'release/20.x'])
+  })
+
+  it('does not open the list when the input is focused from the keyboard', async () => {
+    const { user } = renderForm({ initial: 'main' })
+
+    await user.tab()
+    expect(input()).toHaveFocus()
     expect(listbox()).toBeNull()
   })
 
@@ -272,25 +291,30 @@ describe('TextCombobox', () => {
   it('shows no list while no suggestion matches, not even for a moment, and shows it again once one does', async () => {
     const { user } = renderForm()
 
+    // From the keyboard alone: a click in the input would list every suggestion.
     await user.type(input(), 'rela')
-    expect(await listShownDuring(() => user.type(input(), 'sex'))).toBe(false)
+    expect(await listShownDuring(() => user.keyboard('sex'))).toBe(false)
     expect(listbox()).toBeNull()
 
-    await user.type(input(), '{Backspace}{Backspace}{Backspace}{Backspace}')
+    await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}')
     expect(options()).toEqual(['release/19.x', 'release/20.x'])
   })
 
   it('says that the suggestions are loading until they are', async () => {
     const { user } = renderForm({ all: null })
 
-    await user.type(input(), 'rel')
+    // Opened by typing alone: `user.type` would click first.
+    await user.tab()
+    await user.keyboard('rel')
     expect(listbox()).toHaveTextContent('Loading...')
   })
 
-  it('cannot be changed while saving', async () => {
+  it('cannot be changed while saving, nor opened', async () => {
     const { user } = renderForm({ initial: 'main', saving: true })
 
     await user.type(input(), 'x')
     expect(input()).toHaveValue('main')
+    await user.click(input())
+    expect(listbox()).toBeNull()
   })
 })
