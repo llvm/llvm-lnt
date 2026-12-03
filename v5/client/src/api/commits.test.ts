@@ -1,5 +1,8 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { commitChanged, commitKey, resolvedCommitKey } from './commits'
+import { gate, mockBranches } from '../test/page'
+import { providers } from '../test/render'
+import { commitChanged, commitKey, resolvedCommitKey, useNamedBranches } from './commits'
 import { queryKeys } from './keys'
 import { createQueryClient } from './query-client'
 import { runKey } from './runs'
@@ -55,5 +58,47 @@ describe('commitChanged', () => {
 
   it.each(NOT_SHOWING_COMMITS)('leaves %s alone', async (_, key) => {
     expect(await staleAfterChange(key)).toBe(false)
+  })
+})
+
+describe('useNamedBranches', () => {
+  const NTS = suiteRef('llvm', 'nts')
+
+  it('lists them anew when given another suite, however recently they were', async () => {
+    mockBranches(['main'])
+    const { result, rerender } = renderHook(({ suite }) => useNamedBranches(suite), {
+      ...providers(),
+      initialProps: { suite: LIBCXX },
+    })
+    // Each list has arrived before the suite changes, and is fresh when libcxx comes back.
+    await waitFor(() => expect(result.current.names).toEqual(['main']))
+    rerender({ suite: NTS })
+    await waitFor(() => expect(result.current.names).toEqual(['main']))
+
+    const listed = gate()
+    const asked = mockBranches(['main', 'release/1.x'], { wait: () => listed.promise })
+    rerender({ suite: LIBCXX })
+    expect(result.current.names).toBeUndefined()
+    act(() => listed.open())
+
+    await waitFor(() => expect(result.current.names).toEqual(['main', 'release/1.x']))
+    expect(asked).toHaveLength(1)
+  })
+
+  it('lists them anew once enabled, however recently they were', async () => {
+    const asked = mockBranches(['main', 'release/1.x'])
+    const { wrapper, queryClient } = providers()
+    queryClient.setQueryData(queryKeys.branches(LIBCXX), ['main'])
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useNamedBranches(LIBCXX, enabled),
+      { wrapper, initialProps: { enabled: false } },
+    )
+    expect(result.current.names).toBeUndefined()
+
+    rerender({ enabled: true })
+    expect(result.current.names).toBeUndefined()
+
+    await waitFor(() => expect(result.current.names).toEqual(['main', 'release/1.x']))
+    expect(asked).toHaveLength(1)
   })
 })

@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react'
 import { Link } from 'react-router'
-import { useBranches, type BranchName } from '../../api/commits'
+import { currentBranches, useBranches, type BranchName } from '../../api/commits'
 import {
   findSuite,
   fullName,
@@ -209,7 +209,8 @@ function SuiteSection({
   // listed since is current enough to drop the branch of a card that it does not hold, or that is
   // its default (DA1), and only once the schema naming the default is not being listed again. A
   // failed refetch drops nothing.
-  const current = branchList.isSuccess && branchList.isFetchedAfterMount
+  const currentList = currentBranches(branchList)
+  const current = currentList !== undefined
   const kept = (list: BranchName[]) => {
     const fallback = defaultBranch(list, schema.default_branch)
     return branches.entries.filter(
@@ -219,9 +220,9 @@ function SuiteSection({
   }
   const droppable = current && branches.settled
   useDropUnusable(
-    { data: droppable ? branchList.data : undefined, isSuccess: droppable },
+    { data: droppable ? currentList : undefined, isSuccess: droppable },
     (list) => kept(list).length === branches.entries.length,
-    () => branches.update(kept(branchList.data!)),
+    () => branches.update(kept(currentList!)),
   )
 
   return (

@@ -129,6 +129,8 @@ export interface Recorded {
   lookups: string[]
   /** The queries of `GET commits`, in order. */
   commits: URLSearchParams[]
+  /** The queries of `GET branches`, in order. */
+  branches: URLSearchParams[]
 }
 
 /**
@@ -150,12 +152,12 @@ export function mockWorld({
 }: World = {}): Recorded {
   const graphSuite = { ...GRAPH_SUITE, default_branch: defaultBranch ?? null }
   mockSuites([graphSuite, TEXT_SUITE, ...suites], { wait: suitesWait })
-  const recorded: Recorded = { series: [], tests: [], lookups: [], commits: [] }
   // Null if some machine has a commit without a branch, then the world's branch.
   const unbranched = Object.values(commits).some((ordinals) => ordinals.length > 0)
-  mockBranches([...(unbranched ? [null] : []), ...(branch ? [branch.name] : [])], {
+  const branches = mockBranches([...(unbranched ? [null] : []), ...(branch ? [branch.name] : [])], {
     wait: branchesWait,
   })
+  const recorded: Recorded = { series: [], tests: [], lookups: [], commits: [], branches }
   mockMachines(() => ({ items: machines.map((name) => machine(name)) }))
   server.use(
     mockApi('get', '/api/projects/{project}/suites/{suite}/tests', ({ request, params }) => {
