@@ -11,6 +11,7 @@ import {
   currentUrl,
   gate,
   main,
+  mockBranches,
   mockSuites,
   mockCommits,
   mockMachines,
@@ -558,6 +559,59 @@ describe('the branch (GR1, GR3, GR14)', () => {
 
     await waitFor(() => expect(traces()).toEqual(['a - m1: r10=5 r20=6']))
     expect(currentUrl()).toBe(linked)
+  })
+
+  /** Pick libcxx, then text_only, each once its branches are listed: libcxx's are then fresh. */
+  async function pickLibcxxThenTextOnly() {
+    mockWorld()
+    renderPage('/graph')
+    // Once the page has loaded, which may take a while when it is the first test to load it.
+    await main().findByText('Select a suite first.')
+    await pickSuite('Suite', 'llvm', 'libcxx')
+    await waitFor(() => expect(currentUrl()).toBe('/graph?project=llvm&suite=libcxx&branch='))
+    await pickSuite('Suite', 'llvm', 'text_only')
+    await waitFor(() => expect(currentUrl()).toBe('/graph?project=llvm&suite=text_only&branch='))
+  }
+
+  it('lists the branches anew each time a suite is picked, however recently they were', async () => {
+    await pickLibcxxThenTextOnly()
+
+    // Meanwhile, release/1.x has had its first commits with an ordinal.
+    const listed = gate()
+    const recorded = mockWorld({ ...BRANCHED, branchesWait: () => listed.promise })
+    await pickSuite('Suite', 'llvm', 'libcxx')
+    expect(selectButton('Branch')).toHaveTextContent('Loading branches...')
+    expect(currentUrl()).toBe('/graph?project=llvm&suite=libcxx')
+    act(() => listed.open())
+
+    await waitFor(() => expect(selectButton('Branch')).toBeEnabled())
+    expect(recorded.branches).toHaveLength(1)
+    await userEvent.setup().click(selectButton('Branch'))
+    expect(optionsIn(screen.getByRole('listbox'))).toEqual(['No branch', 'release/1.x'])
+  })
+
+  it('says why the branches of a suite picked again could not be listed, rather than use the old list', async () => {
+    await pickLibcxxThenTextOnly()
+
+    mockBranches(() => errorResponse(500, 'internal_error', 'The branches broke.'))
+    await pickSuite('Suite', 'llvm', 'libcxx')
+
+    const why = /The branches could not be listed: The branches broke\./
+    expect(await main().findByText(why)).toBeInTheDocument()
+    expect(selectButton('Branch')).toHaveAccessibleDescription('The branches could not be listed.')
+    expect(selectButton('Branch')).toBeDisabled()
+    // No branch is plotted, nor written to the URL.
+    expect(currentUrl()).toBe('/graph?project=llvm&suite=libcxx')
+
+    const listed = gate()
+    mockBranches([null], { wait: () => listed.promise })
+    await userEvent.setup().click(main().getByRole('button', { name: 'Retry' }))
+    // Loading again, rather than failed, though the old list is still cached.
+    await waitFor(() => expect(selectButton('Branch')).toHaveTextContent('Loading branches...'))
+    expect(main().queryByText(why)).not.toBeInTheDocument()
+    expect(selectButton('Branch')).not.toHaveAccessibleDescription()
+    act(() => listed.open())
+    await waitFor(() => expect(currentUrl()).toBe('/graph?project=llvm&suite=libcxx&branch='))
   })
 
   it('says why the branches could not be listed, and tries again', async () => {
