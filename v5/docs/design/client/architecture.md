@@ -311,13 +311,16 @@ scope that the change needs (see AR17).
 Every combobox follows the standard combobox accessibility conventions, with
 manual selection: typing narrows the suggestions, and the user picks one by
 clicking it or by moving to it with ArrowDown/ArrowUp and pressing Enter. The
-list closes on Escape, on blur, on a click outside it, once a suggestion is
+list opens as the user types, on ArrowDown or ArrowUp, and on a click in the
+input, which never closes it; the button beside the input toggles it. It closes
+on Escape, on blur, on a click outside the combobox, once a suggestion is
 picked, and when the page, or a box holding the combobox, scrolls. A list too
 long to show whole stops scrolling at its ends rather than scrolling the page.
 
 A combobox whose value is a suggestion changes its value only when the user
-picks a suggestion, not as they type. Leaving the combobox without picking one
-puts back the text of its current value, and emptying the input clears the
+picks a suggestion, not as they type. While its input holds the text of its
+current value, it lists every suggestion. Leaving the combobox without picking
+one puts back the text of its current value, and emptying the input clears the
 value. While the input holds text, a button in it empties it, so that a value
 can be cleared without editing the text. When no suggestion matches the typed
 text, the list says so. On Escape and on a scroll that closes the list, the
@@ -340,10 +343,12 @@ matches none of a group's suggestions also hides its heading.
 
 An input that takes any text, such as a commit's branch (DT3) or a suite's
 default branch (TS7), may suggest values in a combobox whose value is its text.
-Typing filters the suggestions as AR9 says, and opening the list from its button
-or with ArrowDown lists them all. Picking a suggestion replaces the text and
-saves nothing. An Enter that picks no suggestion closes the list, then acts as in
-a plain input: in a field edited in place, it saves (AR12).
+Typing filters the suggestions as AR9 says; while none of them matches the text
+typed, no list shows. Opening the list otherwise -- from its button, with
+ArrowDown or ArrowUp, or with a click in the input -- lists them all, whatever
+the text. Picking a suggestion replaces the text and saves nothing. An Enter
+that picks no suggestion closes the list, then acts as in a plain input: in a
+field edited in place, it saves (AR12).
 
 
 ## AR15: Commit Pickers

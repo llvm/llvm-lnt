@@ -478,7 +478,7 @@ test('offers the untracked machines last, under their heading (AR18)', async ({ 
   await expect(page.getByRole('option').first()).not.toHaveText(UNTRACKED)
 })
 
-test("stops scrolling a combobox's list at its end, leaving it open (AR14)", async ({
+test("opens a combobox's list on a click, right below it, and stops scrolling it at its end (AR14)", async ({
   page,
   request,
 }) => {
@@ -493,7 +493,15 @@ test("stops scrolling a combobox's list at its end, leaving it open (AR14)", asy
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true)
 
   // Every machine of the suite, more than the list shows at once.
-  await sideOf(page, 'B').getByRole('button', { name: 'Show suggestions Machine' }).click()
+  const machine = sideOf(page, 'B').getByRole('combobox', { name: 'Machine' })
+  await machine.click()
+  await expect(page.getByRole('listbox')).toBeVisible()
+  // Against the input, but for the room its focus ring takes.
+  const input = (await machine.boundingBox())!
+  const popover = (await page.locator('[data-trigger="ComboBox"]').boundingBox())!
+  const gap = popover.y - (input.y + input.height)
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(4)
   await page.getByRole('listbox').hover()
   await page.mouse.wheel(0, 10_000)
   await expect

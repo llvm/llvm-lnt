@@ -32,6 +32,7 @@ import { errorMessage } from '../api/client'
 import { FieldLabel } from './field-label'
 import { NAVIGATION_KEYS } from './navigation-keys'
 import { Note } from './note'
+import { openOnClick } from './open-on-click'
 import { Popover } from './popover'
 import { sectioned } from './sectioned'
 import type { Suggestion, Suggestions } from './suggestions'
@@ -427,8 +428,8 @@ function EmptyState({
 }
 
 /**
- * The input and its button. The list opens when the user types, as well as on ArrowDown and from
- * the button, as React Aria opens it.
+ * The input and its button. The list opens when the user types and on a click in the input, as well
+ * as on ArrowDown or ArrowUp and from the button, as React Aria opens it.
  *
  * Enter with no suggestion highlighted is AR14's Enter on text that exactly matches a suggestion,
  * so that a value can be pasted and entered; with one highlighted, it picks that one, as React Aria
@@ -508,6 +509,7 @@ function Field({
         navigated.current = false
         state.open()
       }}
+      onClick={(event) => openOnClick(state, event)}
     >
       {children}
       <Button className={styles.button}>▾</Button>
