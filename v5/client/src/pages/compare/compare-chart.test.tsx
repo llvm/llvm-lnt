@@ -32,6 +32,13 @@ import type { ShadowLine } from './shadows'
 // The tests check what the page hands Plotly to draw (see test/chart.tsx).
 vi.mock('../../components/chart', () => import('../../test/chart'))
 
+/** A Plotly event on point `index` of the `trace`th trace: the bars, then the shadows' lines. */
+const eventOn = (index: number, trace = 0, init: MouseEventInit = {}) =>
+  ({
+    points: [{ data: chart().data[trace], pointNumber: index }],
+    event: new MouseEvent('click', init),
+  }) as unknown as PlotMouseEvent & PlotHoverEvent
+
 describe('the chart (CP3)', () => {
   it('plots a bar per compared test that can be, by ratio', async () => {
     mockWorld(CHANGES)
@@ -225,13 +232,6 @@ describe('the details of a bar (CP3)', () => {
     y: (value) => 50 - 10 * value,
     yAxes: new Map(),
   }
-
-  /** A Plotly event on point `index` of the `trace`th trace: the bars, then the shadows' lines. */
-  const eventOn = (index: number, trace = 0, init: MouseEventInit = {}) =>
-    ({
-      points: [{ data: chart().data[trace], pointNumber: index }],
-      event: new MouseEvent('click', init),
-    }) as unknown as PlotMouseEvent & PlotHoverEvent
 
   /** Click point `index` of the `trace`th trace, and say whether the click opened details. */
   function click(index: number, trace = 0, init?: MouseEventInit) {
@@ -705,5 +705,89 @@ describe("the markers of the shadows' points (CP8)", () => {
     expect(modes()).toEqual(['lines', 'lines+markers'])
     draw(ZOOMED)
     expect(modes()).toEqual(['lines+markers', 'lines+markers'])
+  })
+})
+
+describe('the slots of the x-axis (CP8)', () => {
+  /** Two tests faster on side B, two slower: the bars. */
+  const ROWS = [
+    comparedRow('down2', 2, 1),
+    comparedRow('down1', 4, 3),
+    comparedRow('up1', 3, 4),
+    comparedRow('up2', 1, 2),
+  ]
+  /** A line of the bars' tests and two more, and one of two tests, on either side of 0%. */
+  const LONG = chartBars([...ROWS, comparedRow('down3', 8, 1), comparedRow('up3', 1, 8)])
+  const SHORT = chartBars([comparedRow('down1', 2, 1), comparedRow('up1', 1, 2)])
+
+  /** Where the plot draws: a slot of 100 pixels, the plot's middle at 300. */
+  const GEOMETRY: PlotGeometry = {
+    area: { left: 0, top: 0, width: 600, height: 100 },
+    x: (value) => 50 + 100 * value,
+    y: (value) => 50 - 10 * value,
+    yAxes: new Map(),
+  }
+
+  /** Render the chart of ROWS and `shadows`, returning its stores and how to change the shadows. */
+  function renderChart(shadows: ShadowLine[]) {
+    const emphasis = new ValueStore<string | null>(null)
+    const hovered = new ValueStore<string | null>(null)
+    const props = { rows: ROWS, revision: 'r', emphasis, hovered, details: () => 'details' }
+    const { rerender } = render(<CompareChart {...props} shadows={shadows} />)
+    act(() => chart().onDraw?.(GEOMETRY))
+    const update = (next: ShadowLine[]) => rerender(<CompareChart {...props} shadows={next} />)
+    return { emphasis, hovered, update }
+  }
+
+  const xOf = (trace: number) => (chart().data[trace] as PlotData).x
+
+  it('leaves the slots the bars lack empty between their changes below and above 0%', () => {
+    renderChart([
+      { label: 'long', points: LONG },
+      { label: 'none', points: [] },
+      { label: 'loading', points: undefined },
+    ])
+    expect(xOf(0)).toEqual([0, 1, 4, 5])
+    expect(xOf(1)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(chart().data).toHaveLength(2)
+    expect(chart().layout.xaxis?.autorangeoptions).toEqual({ clipmin: -0.5, clipmax: 5.5 })
+  })
+
+  it("leaves those of a shorter line empty, and none of the bars' for lines plotting none", () => {
+    renderChart([
+      { label: 'short', points: SHORT },
+      { label: 'none', points: [] },
+      { label: 'loading', points: undefined },
+    ])
+    expect(xOf(0)).toEqual([0, 1, 2, 3])
+    expect(xOf(1)).toEqual([0, 3])
+  })
+
+  it('hovers, outlines and opens the details of a bar after the empty slots at its position', () => {
+    const { hovered, emphasis } = renderChart([{ label: 'long', points: LONG }])
+
+    act(() => chart().onHover?.(eventOn(2)))
+    expect(hovered.get()).toBe('up1')
+
+    act(() => emphasis.set('up1'))
+    // At position 4: from 405 to 495.
+    expect(document.querySelector('svg rect')).toHaveAttribute('x', '405')
+    expect(document.querySelector('svg rect')).toHaveAttribute('width', '90')
+
+    act(() => void chart().onClick?.(eventOn(2)))
+    const opened = screen.getByRole('dialog', { name: 'up1' })
+    // Left of the bar, which starts at 405, in the right half of the plot.
+    expect(opened).toHaveStyle({ left: '405px' })
+  })
+
+  it('moves the details open with their bar when a longer line arrives', () => {
+    const { update } = renderChart([{ label: 'loading', points: undefined }])
+    act(() => void chart().onClick?.(eventOn(2)))
+    const opened = screen.getByRole('dialog', { name: 'up1' })
+    // At position 2, left of the middle: from its right edge, at 295.
+    expect(opened).toHaveStyle({ left: '295px' })
+
+    update([{ label: 'long', points: LONG }])
+    expect(opened).toHaveStyle({ left: '405px' })
   })
 })

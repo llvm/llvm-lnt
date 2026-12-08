@@ -41,6 +41,19 @@ export function chartBars<R extends Plottable>(rows: readonly R[]): Bar<R>[] {
   return bars.sort((x, y) => x.ratio - y.ratio || compareStrings(x.test, y.test))
 }
 
+/**
+ * Where the points of a series -- the bars, or a shadow's line -- sorted by ratio, are drawn on an
+ * x-axis of `slots` slots, at least as many as the points: the slots the series lacks are left
+ * empty at its 0% crossing, after its points whose ratio is below 1, so that both its ends line up
+ * with those of the series that fill the axis (CP8). The ratio decides rather than Delta %, whose
+ * sign differs from the axis's when the baseline is negative.
+ */
+export function positionsOf(points: readonly Bar[], slots: number): number[] {
+  const empty = slots - points.length
+  const below = points.filter((point) => point.ratio < 1).length
+  return points.map((_, i) => (i < below ? i : i + empty))
+}
+
 /** The share of each bar's slot left empty between it and the next. */
 export const BAR_GAP = 0.1
 
@@ -89,19 +102,21 @@ function statusLine({ status, change }: ComparisonRow): string {
 }
 
 /**
- * Where `bars` are drawn, at positions 0 to N - 1, and their tooltip, giving the test, followed by
- * a line holding `label` if any, the exact ratio, both sides' values and Delta % (CP3), then the
- * lines `after` gives, if any, as HTML. The test, the label and those lines are passed as data
- * rather than written into the template: Plotly reads them as HTML, and the template would read
- * `%{` in them as its own.
+ * Where `bars` are drawn, at `positions` (see `positionsOf`), and their tooltip, giving the test,
+ * followed by a line holding `label` if any, the exact ratio, both sides' values and Delta % (CP3),
+ * then the lines `after` gives, if any, as HTML. The test, the label and those lines are passed as
+ * data rather than written into the template: Plotly reads them as HTML, and the template would
+ * read `%{` in them as its own.
  */
 function plotted<R extends Plottable>(
   bars: readonly Bar<R>[],
+  positions: readonly number[],
   { label, after }: { label?: string; after?: (bar: Bar<R>) => string },
 ): Partial<PlotData> {
   const before = label === undefined ? '' : `<br>${escapeHtml(label)}`
   return {
-    x: bars.map((_, i) => i),
+    // A copy, since Plotly writes into what it draws (see chart.tsx).
+    x: [...positions],
     y: bars.map((bar) => bar.y),
     customdata: bars.map((bar) => [
       escapeHtml(bar.test),
@@ -120,26 +135,35 @@ function plotted<R extends Plottable>(
 }
 
 /**
- * The bars, as one Plotly trace, coloured by status, whose tooltips give the status, with its
- * confidence interval or why it has none, and a last line saying that clicking a bar shows its
- * details (CP3).
+ * The bars, at `positions`, as one Plotly trace, coloured by status, whose tooltips give the
+ * status, with its confidence interval or why it has none, and a last line saying that clicking a
+ * bar shows its details (CP3).
  */
-export function barTrace(bars: readonly Bar<ComparisonRow>[]): Partial<PlotData> {
+export function barTrace(
+  bars: readonly Bar<ComparisonRow>[],
+  positions: readonly number[],
+): Partial<PlotData> {
   return {
     type: 'bar',
     name: 'comparison',
-    ...plotted(bars, { after: (bar) => `${statusLine(bar)}<br><i>Click for details</i>` }),
+    ...plotted(bars, positions, {
+      after: (bar) => `${statusLine(bar)}<br><i>Click for details</i>`,
+    }),
     marker: { color: bars.map((bar) => STATUS_COLORS[bar.status]) },
+    // Plotly would otherwise make the bars as wide as the smallest distance between two, which is
+    // several slots when empty slots separate every bar from the next.
+    width: 1 - BAR_GAP,
   }
 }
 
 /**
  * The comparison of the `index`th shadow, which `label` names on a line of the tooltips after the
- * test's, as a thin line through its points, sorted by their own ratios, in its colour and dash
- * pattern, with its marker at each point while they have `markers` (CP8).
+ * test's, as a thin line through its points, sorted by their own ratios, at `positions`, in its
+ * colour and dash pattern, with its marker at each point while they have `markers` (CP8).
  */
 export function shadowTrace(
   points: readonly Bar[],
+  positions: readonly number[],
   index: number,
   label: string,
   markers: boolean,
@@ -150,7 +174,7 @@ export function shadowTrace(
     mode: traceMode(points.length, markers),
     name: `shadow ${index + 1}`,
     // A point of a line has no details, nor a status (CP8).
-    ...plotted(points, { label }),
+    ...plotted(points, positions, { label }),
     // Plotly takes lengths as well as the names of its own patterns, which are all its types allow.
     line: { color, width: 1.5, dash: dash as Dash },
     marker: { color, size: 6, symbol: marker.symbol, maxdisplayed: MAX_DISPLAYED_MARKERS },
@@ -242,19 +266,27 @@ interface LayoutOptions {
   revision: string
   /** Whether to say that there is nothing to plot (CP3 "Empty state"). */
   empty: boolean
+  /** How many slots the x-axis has (CP8). */
+  slots: number
 }
 
 /**
  * The chart's layout: no labels on the x-axis, whose bars are tests, and the y-axis labelled with
  * percentage changes at the positions of `ticks`. A zoom is kept until `revision` changes, and the
- * y-axis otherwise fits what is plotted (CP3).
+ * axes otherwise fit what is plotted (CP3).
  */
-export function compareLayout({ ticks, revision, empty }: LayoutOptions): Partial<Layout> {
+export function compareLayout({ ticks, revision, empty, slots }: LayoutOptions): Partial<Layout> {
   return {
     margin: { t: 10, r: 20, b: 40, l: 70 },
-    xaxis: { showticklabels: false, zeroline: false, title: { text: 'Tests, by ratio' } },
+    xaxis: {
+      showticklabels: false,
+      zeroline: false,
+      title: { text: 'Tests, by ratio' },
+      // Plotly pads the bars by half the smallest distance between two on either side, which is
+      // several slots when empty slots separate every bar from the next: the slots bound the axis.
+      autorangeoptions: { clipmin: -0.5, clipmax: slots - 0.5 },
+    },
     yaxis: { ...ticks, tickmode: 'array', zeroline: true, automargin: true },
-    bargap: BAR_GAP,
     showlegend: false,
     hovermode: 'closest',
     uirevision: revision,

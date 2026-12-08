@@ -386,7 +386,9 @@ A compared row is left off the chart when any of these conditions hold:
 
 A bar chart of the compared rows (see CP2), sorted by ratio. Rows that cannot be
 plotted are left out (see Computation Reference).
-- **X-axis**: tests, sorted by ratio, ascending
+- **X-axis**: the tests, sorted by ratio, ascending, a slot each; when a
+  shadow's line has more tests than the bars, some slots are left empty (see
+  CP8)
 - **Y-axis**: `log2(Ratio)` -- see Computation Reference. Tick labels show the
   equivalent percentage change at "nice" values (+/-1%, +/-5%, +/-10%,
   +/-50%, +/-100%, etc.), adapted to the range shown, so that zooming into a
@@ -642,9 +644,13 @@ be dismissed.
   can be plotted in the shadow's comparison, each at its ratio there. A test can
   have a point without a bar, or a bar without a point.
 - Each line is sorted by its own ratios, so a test's point on a line is not
-  necessarily above its bar. The X-axis is wide enough for whichever of the
-  bars and the lines has the most tests. The lines are drawn over the bars, in
-  the order the shadows were pinned.
+  necessarily above its bar. The x-axis has a slot for each test of whichever
+  of the bars and the lines has the most tests. The bars and each line with
+  fewer tests leave the slots they lack empty at their 0% crossing: after their
+  tests whose ratio is below 1, before the others. Their largest changes, at
+  either end, thus line up with the others'. An empty slot draws nothing and
+  has nothing to hover: a line joins its points on either side of it. The lines
+  are drawn over the bars, in the order the shadows were pinned.
 - Each shadow has a color, a marker and a dash pattern of its own, given by its
   position among the shadows, so that dismissing a shadow changes those of the
   shadows after it. The colors differ from each other, from the status colors
@@ -652,11 +658,11 @@ be dismissed.
   have a contrast of at least 3:1 against the page's background. Colors alone
   cannot keep five lines apart for every reader; their dash patterns do, as do
   their markers while drawn. The chart has no legend: the chips serve as one.
-- Each point of a line has a marker, as long as at most 200 tests of the x-axis
-  are in view, as on the Graph (see GR1): beyond, the markers merge into a
-  thick band, and the lines are drawn alone while more than 200 are in view, as
-  when zoomed out. A line with a single point keeps its marker. A point without
-  a marker can still be hovered.
+- Each point of a line has a marker, as long as at most 200 slots of the
+  x-axis, empty ones included, are in view, as on the Graph (see GR1): beyond,
+  the markers merge into a thick band, and the lines are drawn alone while more
+  than 200 are in view, as when zoomed out. A line with a single point keeps its
+  marker. A point without a marker can still be hovered.
 - Hovering a point of a line shows the test name, a line naming its shadow as
   its chip does, without its test count, and the exact ratio, the values of
   both sides and Delta %, as a main bar does (see CP3). A shadow has no status,
