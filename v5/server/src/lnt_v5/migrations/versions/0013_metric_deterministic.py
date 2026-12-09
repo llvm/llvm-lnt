@@ -1,4 +1,4 @@
-"""Give every stored metric the `deterministic` key, unset.
+"""Give every stored metric the `deterministic` key, false.
 
 Revision ID: 0013
 Revises: 0012
@@ -49,7 +49,7 @@ def _metrics(document: Any) -> list[dict[str, Any]]:
 
 
 def _add(document: Any) -> bool:
-    """Give each metric that lacks the key one, unset. Earlier builds refused it, so a metric that
+    """Give each metric that lacks the key one, false. Earlier builds refused it, so a metric that
     has one is already in this format."""
     changed = False
     for metric in _metrics(document):

@@ -105,11 +105,8 @@ export function useComparisonTable(
     [sorted, hiddenTests],
   )
   const { margin } = settings
-  // A deterministic metric's geomean is classified by the sign of its Delta, as its tests are (CP2
-  // "Exact comparison"): what a margin of 0 makes of a point, its Ratio, since both geomeans are
-  // positive. Changes that cancel out may leave a Delta that only rounding makes other than 0.
   const geomean = useMemo(
-    () => geomeanRow(compared, { biggerIsBetter, margin: deterministic ? 0 : margin }),
+    () => geomeanRow(compared, { biggerIsBetter, margin }, deterministic),
     [compared, biggerIsBetter, margin, deterministic],
   )
   // The same, in no particular order, for the chart, which sorts them its own way: sorting the

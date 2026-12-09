@@ -110,8 +110,9 @@ class MetricUpdate(_EntryUpdate):
     deterministic: bool = Field(
         default=False,
         description=(
-            "Whether a single run measures the metric, so that the web UI compares its values "
-            "exactly. Can't be null."
+            "Whether measuring a test again at the same commit, on the same machine, gives the "
+            "same value, as for a code size, so that the web UI compares its values exactly, "
+            "even from a single run. Can't be null."
         ),
     )
 

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { currentUrl, query, renderPage } from '../../test/page'
 import { pickOption } from '../../test/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
-import { SUITE, uuidOf } from '../../test/fixtures'
+import { SUITE, metric, uuidOf } from '../../test/fixtures'
 import {
   CHANGES,
   CLASSIFIED,
@@ -544,6 +544,20 @@ describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
       hide_inconclusive: ['true'],
       max_pvalue: ['0.05'],
     })
+  })
+
+  it('says why the margin is disabled on hover, over text that is not a number too', async () => {
+    const codeSize = metric('code_size', { display_name: 'Code Size', deterministic: true })
+    mockWorld({ ...CLASSIFIED, suites: [{ ...SUITE, metrics: [...SUITE.metrics, codeSize] }] })
+    renderPage(COMPARED)
+    await comparison()
+    const margin = screen.getByRole('textbox', { name: 'Margin' })
+    await userEvent.setup().type(margin, 'abc')
+    expect(margin).toHaveAttribute('title', 'A number at least 0.')
+
+    await pickOption('Metric', 'Code Size')
+    await waitFor(() => expect(margin).toBeDisabled())
+    expect(margin).toHaveAttribute('title', expect.stringMatching(/^Disabled: .* without a margin\./))
   })
 
   it('counts a zero baseline as an infinite |Delta %|, unless nothing changed', async () => {

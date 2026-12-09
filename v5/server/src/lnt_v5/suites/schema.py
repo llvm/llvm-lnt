@@ -327,8 +327,8 @@ class Metric(Entry):
         default=False,
         description=(
             "Whether measuring a test again at the same commit, on the same machine, gives the "
-            "same value, as for a code size, so that a single run measures it. The web UI then "
-            "compares its values exactly. Only `real` and `integer` metrics can be deterministic."
+            "same value, as for a code size, so that the web UI compares its values exactly, "
+            "even from a single run. Only `real` and `integer` metrics can be deterministic."
         ),
     )
 

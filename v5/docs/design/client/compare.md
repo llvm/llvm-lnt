@@ -133,10 +133,10 @@ Global controls, shared by both sides:
   - **P-value at most** (0.05 by default, between 0 and 1): the test's p-value
     (see CP2 "Computation Reference") is at most the value. A test without a
     p-value fails it. While a side has fewer than 2 selected runs, or the
-    metric is deterministic (see below), no test can have one: the filter's
-    checkbox and value are then disabled, saying why on hover and to assistive
-    technology, and the filter does not apply. It keeps its setting, in the URL
-    too.
+    metric is deterministic (see CP2 "Exact comparison"), no test can have
+    one: the filter's checkbox and value are then disabled, saying why on hover
+    and to assistive technology, and the filter does not apply. It keeps its
+    setting, in the URL too.
   - **Absolute at least** (0 by default, at least 0): max(|Value A|,
     |Value B|), in the metric's unit, is at least the value. For measurements
     too small to be meaningful.
@@ -147,9 +147,8 @@ Global controls, shared by both sides:
 
 While the selected metric is deterministic (see D4), its tests are compared
 exactly (see CP2 "Exact comparison"): Margin, Confidence and "Hide
-inconclusive" do not apply, nor does "P-value at most" (see above). They are
-disabled, saying why on hover and to assistive technology, and keep their
-settings, in the URL too.
+inconclusive" do not apply. They are disabled, saying why on hover and to
+assistive technology, and keep their settings, in the URL too.
 
 The labels of the margin, the confidence and each filter have a help tooltip
 saying what they do. The margin and the filters' values are typed. A value is
@@ -378,7 +377,8 @@ nor a p-value, and its status comes from the sign of its Delta, with
 
 The margin and the confidence play no part, and no test is `inconclusive`. A
 zero baseline is compared like any other value: the status is N/A only when a
-side has no value.
+side has no value. The status comes from the sign of Delta even when the
+metric's values do vary, which the Std dev and CV % columns show.
 
 **Geomean summary row.** Computed over the N compared rows where both sides
 have a value and both values are non-zero:

@@ -10,8 +10,8 @@ import type { Side } from './use-side'
 
 /**
  * The metrics compared between `a` and `b` (CP1): those of the one suite given, or, with two,
- * those both declare alike, numeric, with the same `bigger_is_better`, `deterministic` and `unit`. Labelled as the
- * first suite labels them.
+ * those both declare alike, numeric, with the same `bigger_is_better`, `deterministic` and
+ * `unit`. Labelled as the first suite labels them.
  */
 export function offeredMetrics(a: Suite | undefined, b: Suite | undefined): Metric[] {
   const [first, second] = a === undefined ? [b, undefined] : [a, b]

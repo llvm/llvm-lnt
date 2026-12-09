@@ -2194,7 +2194,7 @@ export interface components {
             dashboard: boolean;
             /**
              * Deterministic
-             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that a single run measures it. The web UI then compares its values exactly. Only `real` and `integer` metrics can be deterministic.
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Only `real` and `integer` metrics can be deterministic.
              * @default false
              */
             deterministic: boolean;
@@ -2278,7 +2278,7 @@ export interface components {
             dashboard?: boolean;
             /**
              * Deterministic
-             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that a single run measures it. The web UI then compares its values exactly. Only `real` and `integer` metrics can be deterministic.
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Only `real` and `integer` metrics can be deterministic.
              * @default false
              */
             deterministic?: boolean;
@@ -2321,7 +2321,7 @@ export interface components {
             dashboard?: boolean;
             /**
              * Deterministic
-             * @description Whether a single run measures the metric, so that the web UI compares its values exactly. Can't be null.
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Can't be null.
              */
             deterministic?: boolean;
         };

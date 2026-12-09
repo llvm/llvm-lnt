@@ -291,6 +291,7 @@ function MarginInput({
           aria-labelledby={labelId}
           aria-describedby={why.describedBy}
           disabled={reason !== undefined}
+          reason={reason}
         />
         %
       </span>

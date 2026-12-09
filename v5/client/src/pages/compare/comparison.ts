@@ -366,7 +366,10 @@ export const STATUSES = [...COMPARABLE, 'na'] as const
 
 export type Status = (typeof STATUSES)[number]
 
-/** The status of a test whose sides can be compared, from its change, but for an exact one (CP2). */
+/**
+ * The status of a test whose sides can be compared, from its interval, or its lack of one (CP2
+ * "Status classification").
+ */
 export function statusOf(
   change: Interval | NoInterval,
   margin: number,
@@ -526,11 +529,13 @@ function geomean(values: readonly number[]): number {
 /**
  * The geomean summary row of `rows`, the compared rows (CP2): over those where both sides have a
  * value and neither is 0. Its status is that of its Ratio, a point, against the margin, as
- * `options` hold them. With no such row, every value is null and the status N/A.
+ * `options` hold them, or, for a `deterministic` metric, that of the sign of its Delta. With no
+ * such row, every value is null and the status N/A.
  */
 export function geomeanRow(
   rows: readonly Values[],
   options: RowOptions,
+  deterministic: boolean,
 ): Values {
   const pairs: [number, number][] = []
   for (const { a, b } of rows) {
@@ -542,7 +547,11 @@ export function geomeanRow(
   // Over the same tests, the geomean of the ratios is that of B over that of A.
   const derived = derive(a, b)
   const log = Math.log(derived.ratio!)
-  return { a, b, ...derived, status: statusOfBounds({ low: log, high: log }, options) }
+  // Changes that cancel out may leave a Delta that only rounding makes other than 0.
+  const status = deterministic
+    ? statusOfDelta(derived.delta!, options.biggerIsBetter)
+    : statusOfBounds({ low: log, high: log }, options)
+  return { a, b, ...derived, status }
 }
 
 /** The categories of the summary bar (CP4), in the order it shows them. */

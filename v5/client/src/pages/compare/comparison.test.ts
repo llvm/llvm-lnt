@@ -476,7 +476,7 @@ describe('geomeanRow', () => {
   const OPTIONS = { biggerIsBetter: false, margin: 5 }
 
   it('takes the geometric means of the absolute values, and their ratio', () => {
-    const geomean = geomeanRow([valued(1, 2), valued(-4, -2)], OPTIONS)
+    const geomean = geomeanRow([valued(1, 2), valued(-4, -2)], OPTIONS, false)
     expect(geomean.a).toBeCloseTo(2)
     expect(geomean.b).toBeCloseTo(2)
     expect(geomean.ratio).toBeCloseTo(1)
@@ -487,6 +487,7 @@ describe('geomeanRow', () => {
     const geomean = geomeanRow(
       [valued(2, 8), valued(null, 3), valued(0, 3), valued(3, 0), valued(5, null)],
       { ...OPTIONS, biggerIsBetter: true },
+      false,
     )
     expect(geomean.a).toBeCloseTo(2)
     expect(geomean.b).toBeCloseTo(8)
@@ -498,7 +499,7 @@ describe('geomeanRow', () => {
 
   it("classifies its Ratio against the margin, edges included, whatever the rows' statuses", () => {
     const statusAt = (b: number, options = OPTIONS) =>
-      geomeanRow([valued(100, b, 'inconclusive')], options).status
+      geomeanRow([valued(100, b, 'inconclusive')], options, false).status
     expect(statusAt(108)).toBe('regressed')
     expect(statusAt(108, { biggerIsBetter: true, margin: 5 })).toBe('improved')
     expect(statusAt(92)).toBe('improved')
@@ -508,8 +509,18 @@ describe('geomeanRow', () => {
     expect(statusAt(100.1, { biggerIsBetter: false, margin: 0 })).toBe('regressed')
   })
 
+  it('classifies a deterministic metric from the sign of its Delta, without the margin', () => {
+    const statusAt = (b: number, biggerIsBetter = false) =>
+      geomeanRow([valued(100, b, 'inconclusive')], { biggerIsBetter, margin: 50 }, true).status
+    expect(statusAt(101)).toBe('regressed')
+    expect(statusAt(101, true)).toBe('improved')
+    expect(statusAt(99)).toBe('improved')
+    expect(statusAt(100)).toBe('unchanged')
+  })
+
   it('is N/A with no row to take', () => {
-    expect(geomeanRow([valued(0, 1)], OPTIONS)).toEqual(valued(null, null))
+    expect(geomeanRow([valued(0, 1)], OPTIONS, false)).toEqual(valued(null, null))
+    expect(geomeanRow([valued(0, 1)], OPTIONS, true)).toEqual(valued(null, null))
   })
 })
 
