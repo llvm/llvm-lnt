@@ -286,10 +286,9 @@
   font-size: 0.8rem;
 }
 
-/* A test's row, which a click hides or shows (CP2). */
+/* A test's row, which a click hides or shows (CP2). Its text stays selectable, for copying names. */
 .testRow {
   cursor: pointer;
-  user-select: none;
 }
 
 /*

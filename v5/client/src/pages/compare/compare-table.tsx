@@ -221,6 +221,8 @@ export function CompareTable({
 
   // The rows' handlers, on the box holding the table rather than on each of thousands of rows.
   const onClick = (event: MouseEvent) => {
+    // Dragging across a row's text to copy it ends in a click, which must not hide the row.
+    if (window.getSelection()?.isCollapsed === false) return
     const test = clickedTest(event.target)
     if (test !== null) hidden.click(test, event.shiftKey)
   }
