@@ -119,6 +119,8 @@ export function TestTable({
       onClick: (event: MouseEvent) => {
         // The checkbox handles its own clicks.
         if ((event.target as HTMLElement).closest('input') !== null) return
+        // Dragging across a row's text to copy it ends in a click, which must not toggle the row.
+        if (window.getSelection()?.isCollapsed === false) return
         rows.click(test, event.shiftKey)
       },
       onDoubleClick: (event: MouseEvent) => {

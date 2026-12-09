@@ -77,9 +77,9 @@
   text-decoration: underline;
 }
 
+/* A test's row, whose text stays selectable, for copying names. */
 .testRow {
   cursor: pointer;
-  user-select: none;
 }
 
 .swatch {
