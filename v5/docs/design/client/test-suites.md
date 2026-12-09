@@ -232,10 +232,10 @@ Default branch    main
 
 Metrics (subtitle font)
 
-Name              Type        Display Name              Unit                    Bigger is Better    Dashboard
------------------------------------------------------------------------------------------------------------
-execution_time    real        Execution Time            seconds (s)             No                  Yes
-instructions      real        Instructions Retired      instructions (instr)    No                  Yes
+Name              Type        Display Name              Unit                    Bigger is Better    Dashboard    Deterministic
+--------------------------------------------------------------------------------------------------------------------------
+execution_time    real        Execution Time            seconds (s)             No                  Yes          No
+instructions      real        Instructions Retired      instructions (instr)    No                  Yes          No
 etc...
 
 
@@ -325,11 +325,11 @@ Display name      [Microbenchmarks ]
 Default branch    [main            ]
 
 Metrics
-   Name              Type        Display Name        Unit          Abbrev    Bigger is Better    Dashboard
-----------------------------------------------------------------------------------------------------------
-⠿  execution_time    real        [Execution Time]    [seconds]     [s]       [ ]                 [x]         ×
-   code_size         integer     (removed)                                                               [undo]
-⠿  [instructions]    [real v]    [              ]    [       ]     [   ]     [ ]                 [ ]         ×
+   Name              Type        Display Name        Unit          Abbrev    Bigger is Better    Dashboard    Deterministic
+-------------------------------------------------------------------------------------------------------------------------
+⠿  execution_time    real        [Execution Time]    [seconds]     [s]       [ ]                 [x]          [ ]          ×
+   code_size         integer     (removed)                                                                                [undo]
+⠿  [instructions]    [real v]    [              ]    [       ]     [   ]     [ ]                 [ ]          [ ]          ×
 [+ Add metric]
 
 Commit Fields
@@ -371,10 +371,10 @@ whitespace at either end, and an input that is empty, or holds only whitespace, 
 `null` (see D2). The default branch is free text: it need not name a branch that some commit is
 on (see D4).
 
-`searchable` and `display` are only valid on a `text` entry, and `dashboard` only on a numeric
-metric (see D3): each is disabled for the other types, says why on hover, and is cleared when the
-entry's type changes to one of them. Checking `display` on one commit field unchecks it on the
-others, since at most one can have it.
+`searchable` and `display` are only valid on a `text` entry, and `dashboard` and `deterministic`
+only on a numeric metric (see D3): each is disabled for the other types, says why on hover, and is
+cleared when the entry's type changes to one of them. Checking `display` on one commit field
+unchecks it on the others, since at most one can have it.
 
 As the user types a name, the editor checks it against D4's rules for names, including the
 names that D5 reserves, and for uniqueness within its list: for the suite's name, among the other

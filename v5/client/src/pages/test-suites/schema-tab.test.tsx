@@ -57,6 +57,7 @@ const UNITLESS: Suite = inProject({
       unit_abbrev: null,
       bigger_is_better: false,
       dashboard: false,
+      deterministic: false,
     },
   ],
   commit_fields: [],
@@ -167,9 +168,10 @@ describe('the Schema tab', () => {
       'Unit',
       'Bigger is Better',
       'Dashboard',
+      'Deterministic',
     ])
     expect(rowsOf(metrics)).toEqual([
-      'execution_time | real | Execution Time | seconds (s) | No | Yes',
+      'execution_time | real | Execution Time | seconds (s) | No | Yes | No',
     ])
 
     const commitFields = await table('Commit fields')
@@ -333,7 +335,7 @@ describe('the Schema tab', () => {
     mockSuites(SUITES)
     renderPage('/projects/llvm/suites/units?tab=schema')
 
-    expect(rowsOf(await table('Metrics'))).toEqual(['neither | datetime | -- | -- | No | No'])
+    expect(rowsOf(await table('Metrics'))).toEqual(['neither | datetime | -- | -- | No | No | No'])
   })
 
   it('says when a list of the schema is empty', async () => {

@@ -107,6 +107,13 @@ class MetricUpdate(_EntryUpdate):
         default=False,
         description="Whether the web UI's Dashboard shows this metric. Can't be null.",
     )
+    deterministic: bool = Field(
+        default=False,
+        description=(
+            "Whether a single run measures the metric, so that the web UI compares its values "
+            "exactly. Can't be null."
+        ),
+    )
 
 
 class CommitFieldUpdate(_EntryUpdate):

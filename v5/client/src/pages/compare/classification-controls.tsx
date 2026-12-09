@@ -39,7 +39,10 @@ const FILTERS: Filter[] = [
   {
     key: 'deltaPct',
     label: '|Delta %| at least',
-    help: 'Leaves out the tests that can be compared whose absolute Delta % is below this.',
+    help:
+      'Leaves out the tests that can be compared whose absolute Delta % is below this. A test of ' +
+      'a deterministic metric with a zero baseline counts as an infinite Delta % if its value ' +
+      'changed, and as 0 if not.',
     min: 0,
     max: Infinity,
     initial: 1,
@@ -79,6 +82,15 @@ const CONFIDENCE_HELP =
 /** Why the P-value filter is disabled while a side has fewer than 2 selected runs (CP1). */
 const NO_P_VALUES = 'Disabled: a p-value needs at least 2 selected runs on each side.'
 
+/** Why each control that does not apply to a deterministic metric is disabled (CP1). */
+const EXACT = 'Disabled: a deterministic metric is compared exactly'
+const EXACT_REASONS = {
+  margin: `${EXACT}, without a margin.`,
+  confidence: `${EXACT}, without confidence intervals.`,
+  inconclusive: 'Disabled: no test of a deterministic metric is inconclusive.',
+  pValue: `${EXACT}, without p-values.`,
+}
+
 const CONFIDENCE_OPTIONS = CONFIDENCES.map((value) => ({ value, label: `${value}%` }))
 
 type Classification = Pick<
@@ -94,10 +106,15 @@ interface Props {
   settings: Classification
   update(changes: Partial<Classification>): void
   /**
-   * Whether both sides have the 2 selected runs a p-value needs, without which the P-value filter
-   * is disabled.
+   * Whether both sides have the 2 selected runs a p-value needs, and the metric is not
+   * deterministic, without which the P-value filter is disabled.
    */
   pValues: boolean
+  /**
+   * Whether the metric is deterministic, which disables the margin, the confidence, "Hide
+   * inconclusive" and the P-value filter, keeping their settings.
+   */
+  deterministic: boolean
 }
 
 /**
@@ -105,21 +122,29 @@ interface Props {
  * "Hide unchanged" and "Hide inconclusive", and the "Filters" button, which opens the filters in a
  * panel below it, each enabled with its checkbox, and its value typed.
  */
-export function ClassificationControls({ settings, update, pValues }: Props) {
+export function ClassificationControls({ settings, update, pValues, deterministic }: Props) {
   // The value of each filter as the panel last closed, which a disabled filter opens on again: the
   // URL holds only those of the enabled filters.
   const kept = useRef<KeptValues>({})
   const filters = filterSettings(settings)
   const applied = appliedFilters(filters, pValues)
   const applying = FILTERS.filter((filter) => applied[filter.key] !== null).length
+  const exact = (reason: string) => (deterministic ? reason : undefined)
+  const pValueReason = exact(EXACT_REASONS.pValue) ?? (pValues ? undefined : NO_P_VALUES)
   return (
     <div className={styles.classification}>
-      <MarginInput value={settings.margin} onChange={(margin) => update({ margin })} />
+      <MarginInput
+        value={settings.margin}
+        reason={exact(EXACT_REASONS.margin)}
+        onChange={(margin) => update({ margin })}
+      />
       <Select
         label="Confidence"
         help={CONFIDENCE_HELP}
         options={CONFIDENCE_OPTIONS}
         value={settings.confidence}
+        isDisabled={deterministic}
+        title={exact(EXACT_REASONS.confidence)}
         onChange={(confidence) => update({ confidence })}
       />
       <label className={styles.checkbox}>
@@ -130,14 +155,11 @@ export function ClassificationControls({ settings, update, pValues }: Props) {
         />
         Hide unchanged
       </label>
-      <label className={styles.checkbox}>
-        <input
-          type="checkbox"
-          checked={settings.hide_inconclusive}
-          onChange={(event) => update({ hide_inconclusive: event.target.checked })}
-        />
-        Hide inconclusive
-      </label>
+      <HideInconclusive
+        checked={settings.hide_inconclusive}
+        reason={exact(EXACT_REASONS.inconclusive)}
+        onChange={(checked) => update({ hide_inconclusive: checked })}
+      />
       <DialogTrigger>
         <Button>
           Filters{applying > 0 ? ` (${applying})` : ''} <span aria-hidden="true">▾</span>
@@ -149,7 +171,7 @@ export function ClassificationControls({ settings, update, pValues }: Props) {
                 key={filter.key}
                 filter={filter}
                 value={filters[filter.key]}
-                reason={filter.key === 'pValue' && !pValues ? NO_P_VALUES : undefined}
+                reason={filter.key === 'pValue' ? pValueReason : undefined}
                 kept={kept}
                 onChange={(value) => update({ [FILTER_PARAMS[filter.key]]: value })}
               />
@@ -220,25 +242,92 @@ function useApplyOnPause(valid: number, value: number | null, enabled: boolean, 
   }, [enabled, valid, value])
 }
 
-/** The margin (CP1), a percentage of at least 0, typed in an input. */
-function MarginInput({ value, onChange }: { value: number; onChange(value: number): void }) {
+/**
+ * Why a control is disabled, if it is, for assistive technology: `hidden`, the reason, whose `id`
+ * `describedBy` names, followed by `others`. On hover, an element wrapping the control says it in
+ * its title, since a disabled control may not show its own.
+ */
+function useReason(reason: string | undefined, ...others: string[]) {
+  const reasonId = useId()
+  const id = reason === undefined ? undefined : reasonId
+  const ids = id === undefined ? others : [id, ...others]
+  return {
+    id,
+    describedBy: ids.length === 0 ? undefined : ids.join(' '),
+    hidden: reason !== undefined && (
+      <VisuallyHidden elementType="span" id={reasonId}>
+        {reason}
+      </VisuallyHidden>
+    ),
+  }
+}
+
+/**
+ * The margin (CP1), a percentage of at least 0, typed in an input, which is disabled, saying why,
+ * while `reason` is given.
+ */
+function MarginInput({
+  value,
+  reason,
+  onChange,
+}: {
+  value: number
+  reason?: string
+  onChange(value: number): void
+}) {
   const typed = useNumberText(value, 0, Infinity)
   useApplyOnPause(typed.valid, value, true, () => onChange(typed.valid))
   const labelId = useId()
   const helpId = useId()
+  const why = useReason(reason, helpId)
   return (
     <div className={shared.root}>
       <HelpLabel id={labelId} help={MARGIN_HELP}>
         Margin
       </HelpLabel>
-      <span className={styles.margin}>
-        <NumberInput typed={typed} aria-labelledby={labelId} aria-describedby={helpId} />
+      <span className={styles.margin} title={reason}>
+        <NumberInput
+          typed={typed}
+          aria-labelledby={labelId}
+          aria-describedby={why.describedBy}
+          disabled={reason !== undefined}
+        />
         %
       </span>
       <VisuallyHidden elementType="span" id={helpId}>
         {MARGIN_HELP}
       </VisuallyHidden>
+      {why.hidden}
     </div>
+  )
+}
+
+/** "Hide inconclusive" (CP1), disabled, saying why, while `reason` is given. */
+function HideInconclusive({
+  checked,
+  reason,
+  onChange,
+}: {
+  checked: boolean
+  reason?: string
+  onChange(checked: boolean): void
+}) {
+  const why = useReason(reason)
+  // The reason apart from the label, which would otherwise make it part of the checkbox's name.
+  return (
+    <>
+      <label className={styles.checkbox} title={reason}>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={reason !== undefined}
+          aria-describedby={why.describedBy}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        Hide inconclusive
+      </label>
+      {why.hidden}
+    </>
   )
 }
 
@@ -282,8 +371,7 @@ function FilterInput({ filter, value, reason, kept, onChange }: FilterProps) {
   })
   useEffect(() => () => close.current(), [])
 
-  const reasonId = useId()
-  const why = reason === undefined ? undefined : reasonId
+  const why = useReason(reason, helpId)
   return (
     <>
       <span className={styles.filterLabel} title={reason}>
@@ -292,7 +380,7 @@ function FilterInput({ filter, value, reason, kept, onChange }: FilterProps) {
           checked={enabled}
           disabled={reason !== undefined}
           aria-labelledby={labelId}
-          aria-describedby={why === undefined ? helpId : `${why} ${helpId}`}
+          aria-describedby={why.describedBy}
           onChange={(event) => onChange(event.target.checked ? valid : null)}
         />
         <HelpLabel id={labelId} help={filter.help}>
@@ -301,16 +389,12 @@ function FilterInput({ filter, value, reason, kept, onChange }: FilterProps) {
         <VisuallyHidden elementType="span" id={helpId}>
           {filter.help}
         </VisuallyHidden>
-        {reason !== undefined && (
-          <VisuallyHidden elementType="span" id={reasonId}>
-            {reason}
-          </VisuallyHidden>
-        )}
+        {why.hidden}
       </span>
       <NumberInput
         typed={typed}
         aria-label={`${filter.label} threshold`}
-        aria-describedby={why}
+        aria-describedby={why.id}
         disabled={!enabled || reason !== undefined}
         reason={reason}
       />

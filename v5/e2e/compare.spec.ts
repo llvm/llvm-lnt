@@ -5,12 +5,13 @@
 
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { components } from '../client/src/api/schema.d.ts'
-import { suitePath } from '../client/src/paths.ts'
+import { comparePath, suitePath } from '../client/src/paths.ts'
+import { CODE_SIZE, CODE_SIZE_COMMITS, CODE_SIZE_MACHINE } from '../tools/seed.ts'
 import { EXPERIMENT, HARDENED, LINUX, PROFILED_TEST, UNTRACKED } from '../tools/synthetic.ts'
 import { cardOf } from './cards.ts'
 import { expect, json, profiledRun, test } from './fixtures.ts'
 import { ownSuite } from './own-suite.ts'
-import { pickOption, pickSuggestion, pickSuite, typeInto } from './select.ts'
+import { pickOption, pickSuggestion, pickSuite, selectButton, typeInto } from './select.ts'
 import { plotOf, pointOf, type PlotDiv } from './plot.ts'
 import { column, rows, table } from './tables.ts'
 
@@ -136,6 +137,69 @@ test('classifies the tests of commits measured more than once from their runs (C
   await expect(rows(comparison).first()).toContainText('Geomean')
   const statuses = (await column(comparison, 7)).slice(1)
   expect(statuses.some((status) => status !== 'Inconclusive')).toBe(true)
+})
+
+test('compares a deterministic metric exactly, with a run on each side (CP1, CP2, CP4)', async ({
+  page,
+}) => {
+  const [first, second] = CODE_SIZE_COMMITS
+  const side = (commit: string) => ({ suite: CODE_SIZE, machine: CODE_SIZE_MACHINE, commit })
+  await page.goto(comparePath(side(first), side(second), { metric: 'code_size' }))
+
+  const comparison = table(page, 'Comparison')
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  // Status is the column after the checkboxes and the six others.
+  const statuses = async () => {
+    const tests = await column(comparison, 1)
+    const shown = await column(comparison, 7)
+    return Object.fromEntries(tests.map((name, i) => [name, shown[i]]))
+  }
+  expect(await statuses()).toEqual({
+    Geomean: 'Regressed',
+    'std::vector<int>::push_back': 'Unchanged',
+    'std::sort<int*>': 'Improved',
+    'std::string::find': 'Regressed',
+    // +0.05%, far below the margin, which plays no part.
+    'std::regex_match': 'Regressed',
+    // From and to 0, which a zero baseline does not keep from being compared.
+    'std::optional<int>::value': 'Improved',
+    'std::bit_cast<float>': 'Regressed',
+    'std::monostate::operator==': 'Unchanged',
+    'std::any_cast<int>': 'N/A',
+    'std::flat_map<int,int>::find': 'N/A',
+  })
+  const appeared = rows(comparison).filter({ hasText: 'std::bit_cast<float>' })
+  await expect(appeared.getByText('Regressed')).toHaveAttribute(
+    'title',
+    'Compared exactly: the metric is deterministic',
+  )
+  await expect(page.getByRole('list', { name: 'Summary' }).getByRole('listitem')).toHaveText([
+    'Improved 2 (28.6%)',
+    'Regressed 3 (42.9%)',
+    'Unchanged 2 (28.6%)',
+    'Inconclusive 0 (0%)',
+    'Only in A 1',
+    'Only in B 1',
+    'Zero baseline 0',
+  ])
+  // What only a comparison from intervals uses is disabled, saying why.
+  const margin = page.getByRole('textbox', { name: 'Margin' })
+  const hide = page.getByRole('checkbox', { name: 'Hide inconclusive' })
+  for (const control of [margin, selectButton(page, 'Confidence'), hide]) {
+    await expect(control).toBeDisabled()
+    await expect(control).toHaveAccessibleDescription(/^Disabled: .*deterministic metric/)
+  }
+
+  // A metric that varies from run to run needs more than a run on each side.
+  await pickOption(page, 'Metric', 'Compile Time')
+  await expect(margin).toBeEnabled()
+  await expect(hide).toBeEnabled()
+  await expect
+    .poll(async () => {
+      const tests = Object.entries(await statuses()).filter(([name]) => name !== 'Geomean')
+      return [...new Set(tests.map(([, status]) => status))].sort()
+    })
+    .toEqual(['Inconclusive', 'N/A'])
 })
 
 test("gives each side's commit card from its ⓘ, and links the changes from A to B (CP1)", async ({

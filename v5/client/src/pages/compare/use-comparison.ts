@@ -79,8 +79,13 @@ export interface Comparison {
   /** Their rows, or none until then. */
   rows: ComparisonRow[]
   /**
-   * Whether both sides have at least 2 selected runs, which a p-value needs: otherwise no test has
-   * one, and the P-value filter does not apply (CP1).
+   * Whether the metric is deterministic, so that its tests are compared exactly, without a margin,
+   * a confidence, intervals or p-values (CP2 "Exact comparison").
+   */
+  deterministic: boolean
+  /**
+   * Whether both sides have at least 2 selected runs, which a p-value needs, and the metric is not
+   * deterministic: otherwise no test has one, and the P-value filter does not apply (CP1).
    */
   pValues: boolean
   /** Side A's value of each test, which the shadows are compared with too (CP8). */
@@ -104,9 +109,11 @@ export function useComparison(
   )
   // The tests' changes, which changing the margin does not compute again (CP2).
   const confidence = confidenceOf(settings)
+  const deterministic = metric?.deterministic ?? false
   const changed = useMemo(
-    () => tests && perRunA && perRunB && changes(tests, perRunA, perRunB, confidence),
-    [tests, perRunA, perRunB, confidence],
+    () =>
+      tests && perRunA && perRunB && changes(tests, perRunA, perRunB, confidence, deterministic),
+    [tests, perRunA, perRunB, confidence, deterministic],
   )
   const biggerIsBetter = metric?.bigger_is_better ?? false
   const { margin } = settings
@@ -117,6 +124,7 @@ export function useComparison(
         : NO_ROWS,
     [tests, valuesA, valuesB, changed, biggerIsBetter, margin],
   )
-  const pValues = chosenRuns(a).length >= MIN_RUNS && chosenRuns(b).length >= MIN_RUNS
-  return { tests, rows, pValues, valuesA, biggerIsBetter }
+  const pValues =
+    !deterministic && chosenRuns(a).length >= MIN_RUNS && chosenRuns(b).length >= MIN_RUNS
+  return { tests, rows, deterministic, pValues, valuesA, biggerIsBetter }
 }

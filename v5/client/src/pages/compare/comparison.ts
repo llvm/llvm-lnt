@@ -8,8 +8,10 @@
  * 2. `runValues`: each run's value of each test, with the sample aggregation.
  * 3. `sideValues`: a side's value of each test, from its runs' values, with the run aggregation.
  * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides' runs'
- *    values, with its confidence interval at the confidence chosen (see `changeOf`).
- * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen.
+ *    values, with its confidence interval at the confidence chosen (see `changeOf`), unless the
+ *    metric is deterministic: its tests are then compared exactly.
+ * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen, or
+ *    from the sign of Delta for a test compared exactly.
  */
 
 import { aggregate, mean, type Aggregation } from '../../aggregation'
@@ -229,8 +231,18 @@ export interface Interval {
   pValue: number
 }
 
-/** A test's change: its confidence interval, or why it has none. */
-export type Change = Interval | NoInterval
+/**
+ * The change of a test of a deterministic metric, which is compared exactly, from the sign of its
+ * Delta, rather than from a confidence interval (CP2 "Exact comparison").
+ */
+export interface Exact {
+  kind: 'exact'
+}
+
+const EXACT: Exact = { kind: 'exact' }
+
+/** A test's change: its confidence interval, or why it has none, or that it is compared exactly. */
+export type Change = Interval | NoInterval | Exact
 
 /**
  * The change between `a` and `b`, two sides' runs' values for a test, with its confidence interval
@@ -327,15 +339,22 @@ export function sideValues(perRun: RunValues, runAgg: Aggregation): Map<string, 
   return values
 }
 
-/** The change of each test, at `confidence`, a percentage, from its runs' values on each side. */
+/**
+ * The change of each test, at `confidence`, a percentage, from its runs' values on each side, or,
+ * for a `deterministic` metric, that it is compared exactly.
+ */
 export function changes(
   tests: readonly ComparedTest[],
   a: RunValues,
   b: RunValues,
   confidence: number,
+  deterministic: boolean,
 ): Map<string, Change> {
   return new Map(
-    tests.map(({ test }) => [test, changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence)]),
+    tests.map(({ test }) => [
+      test,
+      deterministic ? EXACT : changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence),
+    ]),
   )
 }
 
@@ -347,11 +366,21 @@ export const STATUSES = [...COMPARABLE, 'na'] as const
 
 export type Status = (typeof STATUSES)[number]
 
-/** The status of a test whose sides can be compared, from its change (CP2). */
-export function statusOf(change: Change, margin: number, biggerIsBetter: boolean): Status {
+/** The status of a test whose sides can be compared, from its change, but for an exact one (CP2). */
+export function statusOf(
+  change: Interval | NoInterval,
+  margin: number,
+  biggerIsBetter: boolean,
+): Status {
   return change.kind === 'interval'
     ? statusOfBounds(change, { margin, biggerIsBetter })
     : 'inconclusive'
+}
+
+/** The status of a change compared exactly, from the sign of its Delta (CP2 "Exact comparison"). */
+function statusOfDelta(delta: number, biggerIsBetter: boolean): Status {
+  if (delta === 0) return 'unchanged'
+  return delta > 0 === biggerIsBetter ? 'improved' : 'regressed'
 }
 
 /**
@@ -424,22 +453,37 @@ export function valueRow(
 }
 
 /**
+ * The status of `row`, a test with `change` (CP2): N/A when a side has no value, from the sign of
+ * its Delta when it is compared exactly, and otherwise from its interval, unless the baseline is 0,
+ * which makes it N/A.
+ */
+function statusOfRow(
+  { delta, ratio }: ValueRow,
+  change: Change,
+  { biggerIsBetter, margin }: RowOptions,
+): Status {
+  if (delta === null) return 'na'
+  if (change.kind === 'exact') return statusOfDelta(delta, biggerIsBetter)
+  if (ratio === null) return 'na'
+  return statusOf(change, margin, biggerIsBetter)
+}
+
+/**
  * The rows of `tests`, from each side's values (see `sideValues`) and each test's change (see
- * `changes`). A test's status is N/A when a side has no value or the baseline is 0, and comes from
- * its change otherwise.
+ * `changes`), each with its status (see `statusOfRow`).
  */
 export function compareRows(
   tests: readonly ComparedTest[],
   valuesA: ReadonlyMap<string, number>,
   valuesB: ReadonlyMap<string, number>,
   changesOf: ReadonlyMap<string, Change>,
-  { biggerIsBetter, margin }: RowOptions,
+  options: RowOptions,
 ): ComparisonRow[] {
   return tests.map((test) => {
     const row = valueRow(test.test, valuesA, valuesB)
     const change = changesOf.get(test.test)!
-    const status = row.ratio === null ? 'na' : statusOf(change, margin, biggerIsBetter)
-    return { ...test, ...row, status, change, margin }
+    const status = statusOfRow(row, change, options)
+    return { ...test, ...row, status, change, margin: options.margin }
   })
 }
 
@@ -450,13 +494,23 @@ export type FilterKey = 'deltaPct' | 'pValue' | 'abs'
 export type Filters = Record<FilterKey, number | null>
 
 /**
+ * The |Delta %| of `row`, a test that can be compared, that the |Delta %| filter checks (CP1). A
+ * zero baseline, which only a test compared exactly can be compared from, has none: it counts as an
+ * infinite change unless its Delta is 0.
+ */
+function filteredDeltaPct({ delta, deltaPct }: ComparisonRow): number {
+  if (deltaPct !== null) return Math.abs(deltaPct)
+  return delta === 0 ? 0 : Infinity
+}
+
+/**
  * Whether `row` passes the enabled `filters` (CP1). A test that cannot be compared passes every
  * filter; one that can passes a filter only when the filter's value is defined for it and meets
  * the threshold.
  */
 export function passesFilters(row: ComparisonRow, { deltaPct, pValue, abs }: Filters): boolean {
   if (row.status === 'na') return true
-  if (deltaPct !== null && !(Math.abs(row.deltaPct!) >= deltaPct)) return false
+  if (deltaPct !== null && !(filteredDeltaPct(row) >= deltaPct)) return false
   if (pValue !== null) {
     const p = pValueOf(row.change)
     if (p === null || p > pValue) return false

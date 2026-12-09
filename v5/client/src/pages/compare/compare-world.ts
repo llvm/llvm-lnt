@@ -281,6 +281,42 @@ export const CLASSIFIED: World = {
   },
 }
 
+/** The samples of side A's runs in `EXACT`: each run measures the same. */
+const EXACT_A: [string, number][] = [
+  ['same', 4],
+  ['up', 100],
+  ['down', 100],
+  ['appeared', 0],
+  ['gone', 5],
+  ['zero', 0],
+]
+
+/**
+ * A comparison of libcxx's metric, made deterministic (CP2 "Exact comparison"), from 2 runs on side
+ * A to 1 on side B: same stays at 4, up and down change by 1%, appeared goes from 0 to 5, gone from
+ * 5 to 0, zero stays at 0, and only is on side B only.
+ */
+export const EXACT: World = {
+  suites: [
+    { ...SUITE, metrics: [{ ...SUITE.metrics[0], deterministic: true }] },
+    OTHER_SUITE,
+    MILLIS_SUITE,
+  ],
+  samples: {
+    '1': EXACT_A,
+    '2': EXACT_A,
+    '3': [
+      ['same', 4],
+      ['up', 101],
+      ['down', 99],
+      ['appeared', 5],
+      ['gone', 0],
+      ['zero', 0],
+      ['only', 1],
+    ],
+  },
+}
+
 /** A change whose 90% confidence interval runs from `low` to `high`, both logarithms of ratios. */
 export function logInterval(low: number, high: number, pValue = 0.5): Interval {
   return { kind: 'interval', confidence: 90, estimate: (low + high) / 2, low, high, pValue }

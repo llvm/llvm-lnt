@@ -9,11 +9,12 @@ import { mockClipboard } from '../../test/clipboard'
 import { fakeLayout } from '../../test/layout'
 import { resize } from '../../test/resize-observer'
 import { uuidOf } from '../../test/fixtures'
-import { STATISTICS_OVER } from './columns'
+import { statisticsOver } from './columns'
 import {
   CHANGES,
   CLASSIFIED,
   COMPARED,
+  EXACT,
   comparison,
   listedTests,
   mockWorld,
@@ -321,9 +322,33 @@ describe('optional columns (CP2)', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
     expect(
       within(screen.getByRole('menu')).getByRole('group', {
-        name: STATISTICS_OVER,
+        name: statisticsOver(false),
       }),
     ).toBeInTheDocument()
+  })
+
+  it('offers neither the CI nor the P-value for a deterministic metric, keeping them chosen', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&columns=ci&columns=pvalue&sort=-ci`)
+    await comparison()
+
+    const headers = headersOf(await table('Comparison'))
+    expect(headers.filter((header) => /CI|P-value/.test(header))).toEqual([])
+    // Sorted by a column not shown, the table goes back to its default sort (CP7).
+    await waitFor(() => expect(query().sort).toBeUndefined())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Columns' }))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('group', { name: statisticsOver(true) })).toBeInTheDocument()
+    expect(
+      within(menu)
+        .getAllByRole('menuitemcheckbox')
+        .map((item) => item.textContent),
+    ).toEqual(['Samples', 'Mean', 'Median', 'Min', 'Max', 'Std dev', 'CV %'])
+
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Mean' }))
+
+    await waitFor(() => expect(query().columns).toEqual(['mean', 'ci', 'pvalue']))
   })
 
   it("shows each side's statistics, empty on the geomean and N/A without samples", async () => {

@@ -54,7 +54,7 @@ test("a project's page goes to its first suite, and a project's chip leads to it
     'true',
   )
   // Each suite by its own label, in AR22's order: the order they were seeded in.
-  await expect(suites.getByRole('link')).toHaveText(['Microbenchmarks', 'header-sizes'])
+  await expect(suites.getByRole('link')).toHaveText(['Microbenchmarks', 'header-sizes', 'Code Size'])
   await expect(suites.getByRole('link', { name: 'Microbenchmarks' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -109,7 +109,7 @@ test('an unknown suite or project is reported', async ({ page }) => {
 
   await expect(page.getByRole('alert')).toHaveText("Test suite 'libcxx/nope' not found.")
   const suites = page.getByRole('navigation', { name: 'Test suites' })
-  await expect(suites.getByRole('link')).toHaveText(['Microbenchmarks', 'header-sizes'])
+  await expect(suites.getByRole('link')).toHaveText(['Microbenchmarks', 'header-sizes', 'Code Size'])
   await expect(suites.locator('[aria-current]')).toHaveCount(0)
 
   await page.goto('/projects/nope')
@@ -441,6 +441,7 @@ test.describe('the Schema tab', () => {
       'seconds (s)',
       'No',
       'Yes',
+      'No',
     ])
     await expect(page.getByRole('group', { name: 'Repository' })).toHaveText(
       'Label' +
@@ -538,6 +539,7 @@ test.describe('the Schema tab', () => {
       await editor
         .getByRole('checkbox', { name: 'On the Dashboard of metric execution_time' })
         .check()
+      await editor.getByRole('checkbox', { name: 'Deterministic of metric execution_time' }).check()
       // The display field moves from one commit field to another, which is dragged up by its grip.
       await editor.getByRole('checkbox', { name: 'Display of commit field short_sha' }).check()
       await editor
@@ -561,15 +563,16 @@ test.describe('the Schema tab', () => {
         '--',
         'No',
         'Yes',
+        'Yes',
       ])
       await expect.poll(() => column(table(page, 'Commit fields'), 0)).toEqual(['short_sha', 'sha'])
       const schema = await json<components['schemas']['SuiteSchema']>(
         request,
         `/api${suitePath(suite)}`,
       )
-      expect(schema.metrics.map((metric) => [metric.name, metric.dashboard])).toEqual([
-        ['execution_time', true],
-      ])
+      expect(
+        schema.metrics.map((metric) => [metric.name, metric.dashboard, metric.deterministic]),
+      ).toEqual([['execution_time', true, true]])
       expect(schema.commit_fields.map((field) => [field.name, field.display])).toEqual([
         ['short_sha', true],
         ['sha', false],

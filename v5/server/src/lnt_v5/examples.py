@@ -28,6 +28,7 @@ METRICS: list[dict[str, Any]] = [
         "unit_abbrev": "s",
         "bigger_is_better": False,
         "dashboard": True,
+        "deterministic": False,
     },
     {
         "name": "instructions",
@@ -37,6 +38,7 @@ METRICS: list[dict[str, Any]] = [
         "unit_abbrev": "instr",
         "bigger_is_better": False,
         "dashboard": True,
+        "deterministic": False,
     },
     {
         "name": "max_rss",
@@ -46,6 +48,7 @@ METRICS: list[dict[str, Any]] = [
         "unit_abbrev": "mb",
         "bigger_is_better": False,
         "dashboard": True,
+        "deterministic": False,
     },
     {
         "name": "cycles",
@@ -55,6 +58,7 @@ METRICS: list[dict[str, Any]] = [
         "unit_abbrev": "cycles",
         "bigger_is_better": False,
         "dashboard": True,
+        "deterministic": False,
     },
     {
         "name": "peak_memory",
@@ -64,6 +68,7 @@ METRICS: list[dict[str, Any]] = [
         "unit_abbrev": "mb",
         "bigger_is_better": False,
         "dashboard": True,
+        "deterministic": False,
     },
 ]
 MACHINE_FIELDS: list[dict[str, Any]] = [

@@ -33,6 +33,9 @@ function tested(test: string): ComparedTest {
 /** A change with only one run on side B, which classifies a test as inconclusive. */
 const ONE_RUN: Change = { kind: 'runs', sides: 'B' }
 
+/** The change of a test of a deterministic metric, compared exactly. */
+const EXACT: Change = { kind: 'exact' }
+
 /** The row of a test valued `a` and `b`, the other settings as given. */
 function row(
   a: number | null,
@@ -334,9 +337,20 @@ describe('changes', () => {
       'min',
     )
     const b = runValues(new Map([['t', [[2], [4, 5]]]]), 'min')
-    const changed = changes(tests, a, b, 95)
+    const changed = changes(tests, a, b, 95, false)
     expect(changed.get('t')).toEqual(changeOf([1, 2], [2, 4], 95))
     expect(changed.get('u')).toEqual({ kind: 'runs', sides: 'both' })
+  })
+
+  it('compare every test of a deterministic metric exactly, whatever its runs', () => {
+    const tests = [tested('t'), tested('u')]
+    const a = new Map([
+      ['t', [1, 2]],
+      ['u', [1]],
+    ])
+    const b = new Map([['t', [2, 4]]])
+    const changed = changes(tests, a, b, 95, true)
+    expect([...changed.values()]).toEqual([EXACT, EXACT])
   })
 })
 
@@ -375,6 +389,38 @@ describe('compareRows', () => {
       change: interval(1, 2),
     })
   })
+
+  it('classifies a test compared exactly from the sign of Delta, without the margin', () => {
+    const exact = (a: number, b: number, biggerIsBetter = false) =>
+      row(a, b, { change: EXACT, biggerIsBetter, margin: 50 }).status
+    expect(exact(100, 101)).toBe('regressed')
+    expect(exact(100, 101, true)).toBe('improved')
+    expect(exact(100, 99)).toBe('improved')
+    expect(exact(100, 99, true)).toBe('regressed')
+    expect(exact(100, 100)).toBe('unchanged')
+    // With a negative baseline, as Delta % has the sign of Delta.
+    expect(exact(-4, -3)).toBe('regressed')
+    expect(exact(-4, -3, true)).toBe('improved')
+  })
+
+  it('classifies a test compared exactly from a zero baseline, which leaves Delta % N/A', () => {
+    expect(row(0, 5, { change: EXACT })).toMatchObject({
+      delta: 5,
+      deltaPct: null,
+      ratio: null,
+      status: 'regressed',
+    })
+    expect(row(5, 0, { change: EXACT })).toMatchObject({
+      ratio: 0,
+      status: 'improved',
+    })
+    expect(row(0, 0, { change: EXACT }).status).toBe('unchanged')
+  })
+
+  it('leaves a test compared exactly N/A only when a side has no value', () => {
+    expect(row(null, 5, { change: EXACT }).status).toBe('na')
+    expect(row(5, null, { change: EXACT }).status).toBe('na')
+  })
 })
 
 describe('passesFilters', () => {
@@ -408,6 +454,14 @@ describe('passesFilters', () => {
   it('needs every filter enabled to pass', () => {
     expect(passes({ deltaPct: 5, abs: 10 }, 100, 110)).toBe(true)
     expect(passes({ deltaPct: 5, abs: 200 }, 100, 110)).toBe(false)
+  })
+
+  it('counts a zero baseline as an infinite |Delta %|, unless nothing changed', () => {
+    const exact = { change: EXACT }
+    expect(passes({ deltaPct: 1000 }, 0, 5, exact)).toBe(true)
+    expect(passes({ deltaPct: 1000 }, 0, -5, exact)).toBe(true)
+    expect(passes({ deltaPct: 0 }, 0, 0, exact)).toBe(true)
+    expect(passes({ deltaPct: 1 }, 0, 0, exact)).toBe(false)
   })
 
   it('passes every test that cannot be compared', () => {
@@ -486,5 +540,9 @@ describe('summaryCounts', () => {
   it('puts a zero baseline in its category only when both sides have a value', () => {
     expect(categoryOf(valued(0, 1))).toBe('zeroBaseline')
     expect(categoryOf(valued(0, null))).toBe('onlyA')
+  })
+
+  it('counts a zero baseline compared exactly by its status', () => {
+    expect(categoryOf(row(0, 1, { change: EXACT }))).toBe('regressed')
   })
 })

@@ -416,6 +416,7 @@ test.describe("the Projects tab's suite creation", () => {
         '--',
         'No',
         'No',
+        'No',
       ])
     })
   })

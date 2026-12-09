@@ -113,10 +113,11 @@ keys are rejected on submission, for both machines and commits (see O2).
   keep the order the request gives them. Existing rows have no value for a new
   entry.
 - Only presentation metadata can be **updated**: whichever of `display_name`,
-  `unit`, `unit_abbrev`, `bigger_is_better`, `dashboard`, `searchable`,
-  `display` and `listed` the entry accepts (see D4). A `type` cannot be changed
-  in place, because the conversion is not always defined (`text` to `integer`
-  can fail for some rows, and `real` to `integer` truncates).
+  `unit`, `unit_abbrev`, `bigger_is_better`, `dashboard`, `deterministic`,
+  `searchable`, `display` and `listed` the entry accepts (see D4). A `type`
+  cannot be changed in place, because the conversion is not always defined
+  (`text` to `integer` can fail for some rows, and `real` to `integer`
+  truncates).
 - **Removing** an entry permanently destroys every value stored for it. Since
   those values are destroyed, an implementation may reuse whatever storage the
   removed entry used. Removing a metric also removes every regression
@@ -130,9 +131,9 @@ keys are rejected on submission, for both machines and commits (see O2).
 In an `update` entry, an omitted key leaves the stored value unchanged. An
 explicit `null` clears one of the nullable keys (`display_name`, `unit`,
 `unit_abbrev`); an empty string does not, and is rejected with 400 (see D4).
-The boolean keys (`bigger_is_better`, `dashboard`, `searchable`, `display`,
-`listed`) are not nullable, because D4 normalizes them to `false` rather than to
-null, so `null` for one of them is rejected with 400.
+The boolean keys (`bigger_is_better`, `dashboard`, `deterministic`,
+`searchable`, `display`, `listed`) are not nullable, because D4 normalizes them
+to `false` rather than to null, so `null` for one of them is rejected with 400.
 
 The same request can change the suite's `display_name`, its `default_branch`
 and its `repository` (D4), with the same rule: an omitted key is left
@@ -173,7 +174,8 @@ below.
 `real`, `integer` or `datetime` field is rejected with 400 when the schema is
 created or changed. Likewise, `display: true` (D4) is only valid on a `text`
 commit field, as is naming a field in a repository's template (D4), and
-`dashboard: true` (D4) only on a numeric metric (see below).
+`dashboard: true` and `deterministic: true` (D4) only on a numeric metric (see
+below).
 
 **Only the JSON representation is accepted.** A submitted value whose JSON type
 is not the one its declared type calls for is rejected with 400, not
@@ -285,6 +287,11 @@ Notes:
   only valid on a numeric metric (see D3). Like `display`, it is purely a UI
   concern: the API treats metrics alike whether or not they set it, in trends,
   series and everywhere else.
+- `deterministic: true` on a metric is a hint for the UI: measuring a test
+  again on the same machine at the same commit gives the same value, as for a
+  code size, so a single run measures it. The Compare page then compares it
+  exactly (see CP2). It is only valid on a numeric metric (see D3), and is
+  purely a UI concern, like `dashboard`.
 - `listed: true` on a commit or machine field is a hint for the UI: the Commits
   and Machines tabs of the Projects page show a column for each field that
   sets it (see TS3, TS4). Like `display`, it is purely a UI concern: the API
@@ -310,13 +317,13 @@ rejected with 400.
 
 | List | Accepts, in addition to `name` and `type` |
 |------|-------------------------------------------|
-| `metrics` | `display_name`, `unit`, `unit_abbrev`, `bigger_is_better`, `dashboard` |
+| `metrics` | `display_name`, `unit`, `unit_abbrev`, `bigger_is_better`, `dashboard`, `deterministic` |
 | `commit_fields` | `display_name`, `searchable`, `display`, `listed` |
 | `machine_fields` | `display_name`, `searchable`, `listed` |
 
-Only metrics accept `bigger_is_better` and `dashboard`, only commit and machine
-fields can be searchable or listed, and only a commit field can be the UI's
-display value.
+Only metrics accept `bigger_is_better`, `dashboard` and `deterministic`, only
+commit and machine fields can be searchable or listed, and only a commit field
+can be the UI's display value.
 
 **Normalization.** The stored and returned form of a schema contains every
 optional key, filled in with the default below when the submitted document
@@ -330,6 +337,7 @@ another, so these defaults are part of the wire contract.
 | `unit`, `unit_abbrev` | `null` |
 | `bigger_is_better` | `false` |
 | `dashboard` | `false` |
+| `deterministic` | `false` |
 | `searchable` | `false` |
 | `display` | `false` |
 | `listed` | `false` |

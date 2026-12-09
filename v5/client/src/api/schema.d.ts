@@ -2150,6 +2150,7 @@ export interface components {
          * @example {
          *       "bigger_is_better": false,
          *       "dashboard": true,
+         *       "deterministic": false,
          *       "display_name": "Execution Time",
          *       "name": "execution_time",
          *       "type": "real",
@@ -2191,6 +2192,12 @@ export interface components {
              * @default false
              */
             dashboard: boolean;
+            /**
+             * Deterministic
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that a single run measures it. The web UI then compares its values exactly. Only `real` and `integer` metrics can be deterministic.
+             * @default false
+             */
+            deterministic: boolean;
         };
         /**
          * MetricChanges
@@ -2227,6 +2234,7 @@ export interface components {
          * @example {
          *       "bigger_is_better": false,
          *       "dashboard": true,
+         *       "deterministic": false,
          *       "display_name": "Execution Time",
          *       "name": "execution_time",
          *       "type": "real",
@@ -2268,6 +2276,12 @@ export interface components {
              * @default false
              */
             dashboard?: boolean;
+            /**
+             * Deterministic
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that a single run measures it. The web UI then compares its values exactly. Only `real` and `integer` metrics can be deterministic.
+             * @default false
+             */
+            deterministic?: boolean;
         };
         /**
          * MetricUpdate
@@ -2305,6 +2319,11 @@ export interface components {
              * @description Whether the web UI's Dashboard shows this metric. Can't be null.
              */
             dashboard?: boolean;
+            /**
+             * Deterministic
+             * @description Whether a single run measures the metric, so that the web UI compares its values exactly. Can't be null.
+             */
+            deterministic?: boolean;
         };
         /**
          * PageCursor
@@ -2497,6 +2516,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Execution Time",
          *               "name": "execution_time",
          *               "type": "real",
@@ -2506,6 +2526,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Instructions Retired",
          *               "name": "instructions",
          *               "type": "real",
@@ -2515,6 +2536,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Maximum Resident Set Size",
          *               "name": "max_rss",
          *               "type": "real",
@@ -2524,6 +2546,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Cycles Elapsed",
          *               "name": "cycles",
          *               "type": "real",
@@ -2533,6 +2556,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Peak Memory Footprint",
          *               "name": "peak_memory",
          *               "type": "real",
@@ -3349,6 +3373,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Execution Time",
          *           "name": "execution_time",
          *           "type": "real",
@@ -3358,6 +3383,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Instructions Retired",
          *           "name": "instructions",
          *           "type": "real",
@@ -3367,6 +3393,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Maximum Resident Set Size",
          *           "name": "max_rss",
          *           "type": "real",
@@ -3376,6 +3403,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Cycles Elapsed",
          *           "name": "cycles",
          *           "type": "real",
@@ -3385,6 +3413,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Peak Memory Footprint",
          *           "name": "peak_memory",
          *           "type": "real",
@@ -3504,6 +3533,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Execution Time",
          *           "name": "execution_time",
          *           "type": "real",
@@ -3513,6 +3543,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Instructions Retired",
          *           "name": "instructions",
          *           "type": "real",
@@ -3522,6 +3553,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Maximum Resident Set Size",
          *           "name": "max_rss",
          *           "type": "real",
@@ -3531,6 +3563,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Cycles Elapsed",
          *           "name": "cycles",
          *           "type": "real",
@@ -3540,6 +3573,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Peak Memory Footprint",
          *           "name": "peak_memory",
          *           "type": "real",

@@ -46,6 +46,13 @@ describe('offeredMetrics', () => {
     expect(offeredMetrics(b, a)).toEqual([b.metrics[0], b.metrics[1]])
   })
 
+  it('offers a metric only if both suites agree on whether it is deterministic', () => {
+    const a = suite('a', [metric('size', { deterministic: true }), metric('time')])
+    const b = suite('b', [metric('size'), metric('time')])
+    expect(names(a, b)).toEqual(['time'])
+    expect(names(a, a)).toEqual(['size', 'time'])
+  })
+
   it('offers no metric the second suite declares as non-numeric', () => {
     const a = suite('a', [metric('value')])
     const b = suite('b', [metric('value', { type: 'text' })])
