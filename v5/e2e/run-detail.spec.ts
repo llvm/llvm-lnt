@@ -12,7 +12,7 @@ import { EXPERIMENT, LINUX, MACOS, PROFILED_TEST } from '../tools/synthetic.ts'
 import { expect, json, REAL_RUN, test } from './fixtures.ts'
 import { ownSuite } from './own-suite.ts'
 import { pickOption } from './select.ts'
-import { column, rows, settled, table } from './tables.ts'
+import { column, infoValue, rows, settled, table } from './tables.ts'
 
 type Schemas = components['schemas']
 
@@ -40,6 +40,7 @@ test('shows the run, and its samples sorted and filtered by test name', async ({
   await expect(info).toContainText('r552558')
   await expect(info).toContainText('Measured')
   await expect(info).toContainText('Submitted')
+  await expect(infoValue(info, 'Independent samples')).toHaveText('No')
   await expect(page.getByRole('button', { name: 'Execution Time Metric' })).toBeVisible()
   const samples = table(page, 'Samples')
   await expect(page.getByText('25 samples', { exact: true })).toBeVisible()

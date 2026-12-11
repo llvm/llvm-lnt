@@ -145,6 +145,7 @@ function ComparePage() {
             settings={settings}
             update={update}
             pValues={comparison.pValues}
+            replicates={comparison.replicates}
             exact={comparison.exact}
           />
         </div>
@@ -207,6 +208,7 @@ function ComparePage() {
               <ColumnsMenu
                 chosen={settings.columns}
                 exact={comparison.exact}
+                replicates={comparison.replicates}
                 onChange={(keys) => update({ columns: keys })}
               />
             }

@@ -789,6 +789,7 @@ class TestRunOperations:
             "commit",
             "submitted_at",
             "measured_at",
+            "independent_samples",
         }
 
     def test_only_the_detail_carries_the_unbounded_blob(self, client: TestClient) -> None:
@@ -819,6 +820,7 @@ class TestRunOperations:
             "machine",
             "commit",
             "run_parameters",
+            "independent_samples",
             "tests",
         }
 

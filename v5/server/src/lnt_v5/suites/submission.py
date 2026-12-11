@@ -167,6 +167,16 @@ class RunSubmission(BaseModel):
             "character (U+0000)."
         ),
     )
+    independent_samples: bool = Field(
+        default=False,
+        description=(
+            "Whether the samples of each test in this run were measured independently of each "
+            "other, so that they vary as much as separate runs would, as when each repetition runs "
+            "in a process of its own. Set it only when that is true: the web UI's Compare page "
+            "then computes confidence intervals from the samples rather than from the runs, so "
+            "one run per side is enough. Defaults to false."
+        ),
+    )
     tests: list[TestEntry] = Field(
         description="The results, with at most one entry per test. Can be empty, but is required."
     )
@@ -228,6 +238,7 @@ class ValidatedSubmission:
     machine: SubmittedMachine
     commit: SubmittedCommit
     run_parameters: dict[str, Any]
+    independent_samples: bool
     tests: Sequence[SubmittedTest]
 
 
@@ -292,6 +303,7 @@ def validate_submission(schema: SuiteSchema, body: RunSubmission) -> ValidatedSu
         machine=machine,
         commit=commit,
         run_parameters=body.run_parameters,
+        independent_samples=body.independent_samples,
         tests=tests,
     )
 

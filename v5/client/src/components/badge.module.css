@@ -8,6 +8,8 @@
   /* Plain, even where it follows a bold label, such as an info box's. */
   font-weight: normal;
   line-height: 1.5;
+  /* On one line, however narrow its container: a pill does not wrap. */
+  white-space: nowrap;
   vertical-align: middle;
   cursor: help;
 }

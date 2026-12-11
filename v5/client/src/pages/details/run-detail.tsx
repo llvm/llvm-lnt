@@ -17,7 +17,7 @@ import { SearchInput } from '../../components/search-input'
 import { Select } from '../../components/select'
 import { useTextFilter } from '../../components/use-text-filter'
 import { WithSchema } from '../../components/with-schema'
-import { compareStrings, formatTimestamp, plural, uuidPrefix } from '../../format'
+import { compareStrings, formatTimestamp, plural, uuidPrefix, yesNo } from '../../format'
 import { comparePath, machinePath, profilesPath } from '../../paths'
 import {
   defaultMetric,
@@ -135,6 +135,7 @@ function RunInfo({ schema, run, machineLabel }: { schema: Suite; run: Run; machi
       </InfoRow>
       <InfoRow label="Measured">{formatTimestamp(run.measured_at)}</InfoRow>
       <InfoRow label="Submitted">{formatTimestamp(run.submitted_at)}</InfoRow>
+      <InfoRow label="Independent samples">{yesNo(run.independent_samples)}</InfoRow>
       {parameters.map(([key, value]) => (
         <InfoRow key={key} label={key} scroll>
           {typeof value === 'string' ? value : JSON.stringify(value)}

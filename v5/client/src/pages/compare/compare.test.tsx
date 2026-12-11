@@ -16,7 +16,17 @@ import {
 } from '../../test/page'
 import { pick, pickSuite, selectButton } from '../../test/select'
 import { inProject, NO_REPOSITORY, SUITE, uuidOf } from '../../test/fixtures'
-import { COMPARED, comparison, mockWorld, ROWS, runBox, sideOf, SUITES } from './compare-world'
+import { uuidPrefix } from '../../format'
+import {
+  COMPARED,
+  comparison,
+  INDEPENDENT,
+  mockWorld,
+  ROWS,
+  runBox,
+  sideOf,
+  SUITES,
+} from './compare-world'
 
 // The page renders its chart, which Plotly cannot draw in jsdom (see test/chart.tsx).
 vi.mock('../../components/chart', () => import('../../test/chart'))
@@ -63,6 +73,23 @@ describe('the Compare page (CP1)', () => {
     // The world's runs are measured a day apart, in the order it lists them (see `mockWorld`).
     expect(within(sideOf('A')).getByText('2026-08-20, 10:00:00 AM')).toBeInTheDocument()
     expect(within(sideOf('A')).getByText('2026-08-21, 10:00:00 AM')).toBeInTheDocument()
+  })
+
+  it('marks the runs that declare their samples independent', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(COMPARED)
+    await comparison()
+
+    const runs = within(sideOf('B'))
+    const named = (hex: string, suffix = '') =>
+      runs.getByRole('checkbox', { name: `Run ${uuidPrefix(uuidOf(hex))}${suffix}` })
+    expect(named('3', ', independent samples')).toBeInTheDocument()
+    expect(named('5')).toBeInTheDocument()
+    expect(runs.getByText('independent samples')).toHaveAttribute(
+      'title',
+      expect.stringMatching(/^This run declares its samples independent/),
+    )
+    expect(runs.getAllByText('independent samples')).toHaveLength(1)
   })
 
   it('selects every run of a side by default, and keeps a subset in the URL', async () => {

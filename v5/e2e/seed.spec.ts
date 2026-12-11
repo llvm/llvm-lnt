@@ -44,6 +44,12 @@ test('the stack is seeded, and seeding it again writes nothing', async ({ reques
   expect(await seed({ url: baseURL!, token, log: () => {} })).toEqual({
     created: [],
     seeded: [],
-    skipped: ['libcxx/benchmarks', 'libcxx/header-sizes', 'libcxx/code-size', 'llvm/nts'],
+    skipped: [
+      'libcxx/benchmarks',
+      'libcxx/header-sizes',
+      'libcxx/code-size',
+      'libcxx/ab-experiments',
+      'llvm/nts',
+    ],
   })
 })

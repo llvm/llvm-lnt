@@ -15,6 +15,7 @@ import {
   statisticsOver,
   type OptionalKey,
 } from './columns'
+import type { ReplicateKind } from './comparison'
 import shared from '../../components/dropdown.module.css'
 import styles from './compare.module.css'
 
@@ -23,6 +24,8 @@ interface Props {
   chosen: readonly OptionalKey[]
   /** Whether the comparison is exact, which offers neither the CI nor the P-value. */
   exact: boolean
+  /** What the comparison's replicates are, which the CI and the P-value come from. */
+  replicates: ReplicateKind
   onChange(chosen: OptionalKey[]): void
 }
 
@@ -32,7 +35,7 @@ interface Props {
  * stays open while they are checked and unchecked. The columns chosen that the metric does not
  * offer stay chosen (CP7).
  */
-export function ColumnsMenu({ chosen, exact, onChange }: Props) {
+export function ColumnsMenu({ chosen, exact, replicates, onChange }: Props) {
   const offered = offeredKeys(exact)
   return (
     <MenuTrigger>
@@ -56,7 +59,7 @@ export function ColumnsMenu({ chosen, exact, onChange }: Props) {
           }
         >
           <MenuSection>
-            <Header className={styles.menuNote}>{statisticsOver(exact)}</Header>
+            <Header className={styles.menuNote}>{statisticsOver(exact, replicates)}</Header>
             {offered.map((key) => (
               <MenuItem key={key} id={key} textValue={optionalLabel(key)} className={shared.option}>
                 {({ isSelected }) => (

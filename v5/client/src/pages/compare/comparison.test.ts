@@ -8,7 +8,9 @@ import {
   geomeanRow,
   joinSides,
   passesFilters,
+  replicateKind,
   runValues,
+  sampleReplicates,
   sideSamples,
   sideValues,
   statisticsOf,
@@ -31,7 +33,7 @@ function tested(test: string): ComparedTest {
 }
 
 /** A change with only one run on side B, which classifies a test as inconclusive. */
-const ONE_RUN: Change = { kind: 'runs', sides: 'B' }
+const ONE_RUN: Change = { kind: 'tooFew', sides: 'B' }
 
 /** The change of a test of a deterministic metric, compared exactly. */
 const EXACT: Change = { kind: 'exact' }
@@ -46,6 +48,7 @@ function row(
   return compareRows([tested('t')], values(a), values(b), new Map([['t', change]]), {
     biggerIsBetter,
     margin,
+    replicates: 'runs',
   })[0]
 }
 
@@ -230,9 +233,9 @@ describe('changeOf', () => {
   })
 
   it('needs 2 runs on each side, and positive values, which it checks first', () => {
-    expect(changeOf([1], [1, 2], 90)).toEqual({ kind: 'runs', sides: 'A' })
-    expect(changeOf([1, 2], [3], 90)).toEqual({ kind: 'runs', sides: 'B' })
-    expect(changeOf([1], [], 90)).toEqual({ kind: 'runs', sides: 'both' })
+    expect(changeOf([1], [1, 2], 90)).toEqual({ kind: 'tooFew', sides: 'A' })
+    expect(changeOf([1, 2], [3], 90)).toEqual({ kind: 'tooFew', sides: 'B' })
+    expect(changeOf([1], [], 90)).toEqual({ kind: 'tooFew', sides: 'both' })
     expect(changeOf([1, 0], [1], 90)).toEqual({ kind: 'nonPositive' })
     expect(changeOf([1, 2], [-1], 90)).toEqual({ kind: 'nonPositive' })
   })
@@ -281,7 +284,7 @@ describe('statusOf', () => {
   })
 
   it('is inconclusive without an interval', () => {
-    expect(statusOf({ kind: 'runs', sides: 'A' }, 5, false)).toBe('inconclusive')
+    expect(statusOf({ kind: 'tooFew', sides: 'A' }, 5, false)).toBe('inconclusive')
     expect(statusOf({ kind: 'nonPositive' }, 5, false)).toBe('inconclusive')
   })
 
@@ -326,6 +329,37 @@ describe('runValues and sideValues', () => {
   })
 })
 
+describe('replicateKind', () => {
+  it('is the samples only when every selected run of both sides declares them independent', () => {
+    expect(replicateKind([true], [true, true])).toBe('samples')
+    expect(replicateKind([true, false], [true])).toBe('runsSomeIndependent')
+    expect(replicateKind([true], [false])).toBe('runsSomeIndependent')
+    expect(replicateKind([false, false], [false])).toBe('runs')
+  })
+
+  it("is the runs' values while a side has no run selected, or does not list its runs yet", () => {
+    expect(replicateKind([true, true], [])).toBe('runs')
+    expect(replicateKind([], [true])).toBe('runs')
+    expect(replicateKind([true, false], [])).toBe('runs')
+    expect(replicateKind([], [])).toBe('runs')
+  })
+})
+
+describe('sampleReplicates', () => {
+  it('is the samples of each test, across the runs', () => {
+    const side = new Map([
+      ['t', [[1, 2, 9], [4]]],
+      ['u', [[3]]],
+    ])
+    expect(sampleReplicates(side)).toEqual(
+      new Map([
+        ['t', [1, 2, 9, 4]],
+        ['u', [3]],
+      ]),
+    )
+  })
+})
+
 describe('changes', () => {
   it("compare each test's runs' values, not their pooled samples", () => {
     const tests = [tested('t'), tested('u')]
@@ -339,7 +373,7 @@ describe('changes', () => {
     const b = runValues(new Map([['t', [[2], [4, 5]]]]), 'min')
     const changed = changes(tests, a, b, 95, false)
     expect(changed.get('t')).toEqual(changeOf([1, 2], [2, 4], 95))
-    expect(changed.get('u')).toEqual({ kind: 'runs', sides: 'both' })
+    expect(changed.get('u')).toEqual({ kind: 'tooFew', sides: 'both' })
   })
 
   it('compare every test of a deterministic metric exactly, whatever its runs', () => {
