@@ -129,6 +129,12 @@ O2).
 - `run_parameters`: optional, stored as JSONB on the run. Runs have no declared
   field list, so this is a free-form blob rather than a `fields` dict. Its only
   validation is D3's rule on values that cannot be stored.
+- `independent_samples`: optional boolean, `false` when omitted. It says that
+  the samples of each test in this run were measured independently of each
+  other, so that they vary as much as separate runs would, as when each
+  repetition runs in a process of its own. It describes how the run was
+  measured, and lets the Compare page compute a confidence interval from
+  samples rather than from runs (see CP2 "Computation Reference").
 - `tests`: required list of test entries, which may be empty. Each entry has a
   `name`, its `samples`, and optionally a `profile`.
   - `name` is required, non-empty, and no longer than `{suite}.test.name`

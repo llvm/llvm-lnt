@@ -68,8 +68,12 @@ Each side has its own controls:
 - **Runs**: a checkbox list of the selected machine's runs at the selected
   commit, in the order they were measured, in a box of its own that scrolls
   when they are many. Each run shows its measurement time and its shortened UUID
-  linking to its Run Detail page. Every run is selected when a commit is
-  picked, unless the URL names some of them (see CP7). Rows are selected one at
+  linking to its Run Detail page. A run that declares its samples independent
+  (see O1) carries a small grey `independent samples` badge after its UUID,
+  which explains on hover what that changes (see CP2 "Replicates"), and which
+  assistive technology reads as part of the name of the run's checkbox. Every
+  run is selected when a commit is picked, unless the URL names some of them
+  (see CP7). Rows are selected one at
   a time, a range at a time with Shift, or all at once from the header (see
   AR10). Before a commit is selected, the list says "Select a commit first".
 
@@ -129,11 +133,13 @@ Global controls, shared by both sides:
     the value.
   - **P-value at most** (0.05 by default, between 0 and 1): the test's p-value
     (see CP2 "Computation Reference") is at most the value. A test without a
-    p-value fails it. While a side has fewer than 2 selected runs, or the
+    p-value fails it. While the replicates are the runs' values (see CP2
+    "Replicates") and a side has fewer than 2 selected runs, or while the
     comparison is exact (see CP2 "Exact comparison"), no test can have one:
     the filter's checkbox and value are then disabled, saying why on hover and
-    to assistive technology, and the filter does not apply. It keeps its
-    setting, in the URL too.
+    to assistive technology, and the filter does not apply. When some selected
+    run declares its samples independent, the reason also says that not every
+    one does. The filter keeps its setting, in the URL too.
   - **Absolute at least** (0 by default, at least 0): max(|Value A|,
     |Value B|), in the metric's unit, is at least the value. For measurements
     too small to be meaningful.
@@ -211,12 +217,20 @@ all use these rows.
 - **Status tooltip**: a test's status, unless N/A, gives on hover the bounds of
   its confidence interval, as the CI column shows them, and what they do
   against the margin, as in `90% CI is [-1.20%, +7.60%]: may or may not exceed
-  the 5% margin` (`over` for improved and regressed, `under` for unchanged);
-  or why there is none: `Only 1 run on side A: a CI needs at least 2 runs on
-  each side` (or side B, or each side), or that a run's value is 0 or negative,
-  which it says when both apply. In an exact comparison, it says so instead:
-  `Compared exactly: the metric is deterministic`. The geomean summary row's
-  status has no tooltip.
+  the 5% margin` (`over` for improved and regressed, `under` for unchanged),
+  with `from samples` after the bounds when the replicates are samples (see
+  "Replicates"): `90% CI is [-1.20%, +7.60%] from samples: ...`. Or it says why
+  there is none: `Only 1 run on side A: a CI needs at least 2 runs on each
+  side` (or side B, or each side), or that a run's value is 0 or negative,
+  which it says when both apply. When the replicates are samples, these say
+  `sample` instead of `run`, as in `Only 1 sample on side A: a CI needs at
+  least 2 samples on each side`. When they are the runs' values while some
+  selected run declares its samples independent, too few runs is followed by
+  why the samples are not used: `Only 1 run on side A: a CI needs at least 2
+  runs on each side, since not every selected run declares its samples
+  independent`. In an exact comparison, it says so instead: `Compared exactly:
+  the metric is deterministic`. The geomean summary row's status has no
+  tooltip.
 - **Sample count tooltips**: Value A and Value B have a tooltip saying how many
   samples and runs the value was computed from, e.g. "6 samples across 2
   runs". Delta, Delta % and Ratio show both sides: "A:
@@ -259,9 +273,10 @@ all use these rows.
   The statistics from Samples to CV % are computed over the side's samples for
   the test (see Computation Reference), from all its selected runs together,
   before any aggregation: the sample and run aggregation settings do not affect
-  them. The CI and the p-value come from the runs' values (see Computation
-  Reference). A line above the Columns menu's items says so. An exact
-  comparison has neither (see "Exact comparison"): the menu then leaves them out,
+  them. The CI and the p-value come from the replicates (see "Replicates"). A
+  line above the Columns menu's items says so, and whether the replicates are
+  the runs' values or the samples. An exact comparison has neither (see "Exact
+  comparison"): the menu then leaves them out,
   and its line says so instead, and the table does not show them, even while
   `columns` holds them (see CP7). A CI is shown as its estimate followed by its
   bounds in brackets, each a percentage change shown as Delta % is, as in
@@ -326,11 +341,22 @@ are N/A. When `vA = 0` (a zero baseline), Delta and Delta % are computed, but
 Ratio and, unless the comparison is exact (see "Exact comparison"), Status are
 N/A.
 
-**Confidence interval of the change.** The run is the independent unit: each
-side contributes its runs' values of the test (see "Aggregation pipeline"),
-`a_1..a_n` and `b_1..b_m`, rather than its samples. When `n >= 2`, `m >= 2` and
-every one of these values is positive, the change has a confidence interval,
-computed in log space with Welch's method:
+**Replicates.** A side's replicates for a test are the independent observations
+it contributes to the confidence interval of the test's change (see below).
+When every selected run of both sides declares its samples independent (see
+O1), they are the side's samples for the test. Otherwise, they are its runs' values of the test (see
+"Aggregation pipeline"). This is decided once for the comparison, for every
+test. Samples are used only when both sides' are, since comparing one side's
+runs' values with the other's samples would compare different quantities: with
+the sample aggregation set to `min`, for instance, a change would appear that
+only the computation makes. When the replicates are samples, the sample
+aggregation still gives Value A and Value B, but plays no part in the interval.
+
+**Confidence interval of the change.** The replicate is the independent unit:
+each side contributes its replicates for the test (see "Replicates"),
+`a_1..a_n` and `b_1..b_m`. When `n >= 2`, `m >= 2` and every one of these
+values is positive, the change has a confidence interval, computed in log space
+with Welch's method:
 
 | Quantity | Formula |
 |----------|---------|
@@ -340,7 +366,7 @@ computed in log space with Welch's method:
 | `df`     | `se⁴ / ((s_A² / n)² / (n - 1) + (s_B² / m)² / (m - 1))` (Welch-Satterthwaite) |
 | `t`      | The two-sided critical value of Student's t-distribution with `df` degrees of freedom at the confidence level `c`: the `t` for which `P(\|T\| > t) = 1 - c` |
 | Interval | `[exp(d - t * se), exp(d + t * se)]`, an interval of the ratio B / A |
-| Estimate | `exp(d)`, the ratio of the geometric means of the runs' values, which may differ from Ratio |
+| Estimate | `exp(d)`, the ratio of the geometric means of the replicates, which may differ from Ratio |
 | P-value  | The two-tailed p-value of `d / se` in Student's t-distribution with `df` degrees of freedom |
 
 When `se = 0`, neither side varies: the interval is the estimate alone, and the
@@ -356,7 +382,7 @@ comparison is exact). The margin `m`, as a fraction, gives the band
 | `improved`   | The interval lies entirely beyond an edge of the band, without touching it, on the side that is better given `bigger_is_better`: above `1 + m` if bigger is better, below `1 / (1 + m)` otherwise |
 | `regressed`  | Likewise, on the other side |
 | `unchanged`  | The interval lies entirely within the band |
-| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 runs with a value, or a run's value is 0 or negative |
+| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 replicates, or a replicate is 0 or negative |
 
 A margin of 0 makes this a plain significance test: a test is improved or
 regressed when its interval does not hold 1, and unchanged only when neither
@@ -365,8 +391,8 @@ side varies and the two are equal.
 **Exact comparison.** A single run measures a deterministic metric (see D4)
 fully, so when the suites of both sides mark the metric `deterministic`, its
 tests are compared exactly rather than from a confidence interval, whatever the
-number of runs. Otherwise, as when only one side's suite marks it, confidence
-intervals apply as above. A test's change has neither an interval nor a
+number of runs and whatever they declare. Otherwise, as when only one side's
+suite marks it, confidence intervals apply as above. A test's change has neither an interval nor a
 p-value, and its status comes from the sign of its Delta, with
 `bigger_is_better`:
 

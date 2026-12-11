@@ -101,6 +101,8 @@ export interface World {
   revisions?: Record<string, string>
   /** The display names of the machines that have one, by name (AR23). */
   displayNames?: Record<string, string>
+  /** The runs that declare their samples independent, by their UUIDs' hex: by default, none. */
+  independent?: string[]
 }
 
 /** The hex a run's UUID is made of (see `uuidOf`). */
@@ -122,6 +124,7 @@ export function mockWorld({
   branches = {},
   revisions = {},
   displayNames = {},
+  independent = [],
 }: World = {}) {
   const sampled: string[] = []
   mockSuites(suites)
@@ -159,6 +162,7 @@ export function mockWorld({
               machine: query.get('machine')!,
               commit: query.get('commit')!,
               measured_at: `2026-08-2${i}T10:00:00Z`,
+              independent_samples: independent.includes(hex),
             }),
       ),
     )
@@ -281,6 +285,55 @@ export const CLASSIFIED: World = {
   },
 }
 
+/**
+ * A comparison in which side A has one run, 1, and side B two, 3 and 5, of which 1 and 3 declare
+ * their samples independent (CP2 "Replicates"): with only 3 selected on side B, the replicates are
+ * samples, `up` regresses, `down` improves, `flat` is unchanged, `one` has 1 sample on side A, and
+ * `neg` a negative one. With 5 too, they are the runs' values, and side A has only one.
+ */
+export const INDEPENDENT: World = {
+  runs: { ...RUNS, 'm1/c1': ['1'], 'm1/c2': ['3', '5'] },
+  independent: ['1', '3'],
+  samples: {
+    '1': [
+      ['up', 100],
+      ['up', 101],
+      ['up', 99],
+      ['down', 10],
+      ['down', 10.1],
+      ['down', 9.9],
+      ['flat', 100],
+      ['flat', 100.2],
+      ['flat', 99.9],
+      ['one', 10],
+      ['neg', 2],
+      ['neg', -1],
+    ],
+    '3': [
+      ['up', 150],
+      ['up', 151],
+      ['up', 149],
+      ['down', 5],
+      ['down', 5.05],
+      ['down', 4.95],
+      ['flat', 100.1],
+      ['flat', 100],
+      ['flat', 99.95],
+      ['one', 10],
+      ['one', 10.1],
+      ['neg', 1],
+      ['neg', 1],
+    ],
+    '5': [
+      ['up', 152],
+      ['down', 5.1],
+      ['flat', 100.2],
+      ['one', 10.2],
+      ['neg', 1],
+    ],
+  },
+}
+
 /** The samples of side A's runs in `EXACT`: each run measures the same. */
 const EXACT_A: [string, number][] = [
   ['same', 4],
@@ -328,7 +381,7 @@ export function interval(low: number, high: number, pValue = 0.5): Interval {
 }
 
 /** A change with only one run on side A. */
-const ONE_RUN: Change = { kind: 'runs', sides: 'A' }
+const ONE_RUN: Change = { kind: 'tooFew', sides: 'A' }
 
 /** A compared row of `test`, valued `a` and `b`, with the ratio and Delta % they give. */
 export function comparedRow(
@@ -383,9 +436,10 @@ export function sideOf(side: 'A' | 'B') {
   return screen.getByRole('region', { name: new RegExp(`^Side ${side} `) })
 }
 
-/** The checkbox of the run `hex` of `side`. */
+/** The checkbox of the run `hex` of `side`, whether or not it declares its samples independent. */
 export function runBox(hex: string, side: 'A' | 'B') {
-  return within(sideOf(side)).getByRole('checkbox', { name: `Run ${uuidPrefix(uuidOf(hex))}` })
+  const name = new RegExp(`^Run ${uuidPrefix(uuidOf(hex))}(, independent samples)?$`)
+  return within(sideOf(side)).getByRole('checkbox', { name })
 }
 
 /** The checkbox showing `test`'s row (CP2 "Hidden tests"). */

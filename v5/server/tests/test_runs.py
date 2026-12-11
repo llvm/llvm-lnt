@@ -210,6 +210,7 @@ class TestSubmit:
             "commit",
             "submitted_at",
             "measured_at",
+            "independent_samples",
             "run_parameters",
         }
         assert body["machine"] == "linux"
@@ -445,6 +446,33 @@ class TestMeasuredAt:
         submitted(measured_at="2020-06-01T12:00:00Z")
 
         assert listed(api_client).json()["items"][0]["measured_at"] == "2020-06-01T12:00:00Z"
+
+
+class TestIndependentSamples:
+    def test_defaults_to_false(self, submitted: Callable[..., Any]) -> None:
+        assert submitted()["independent_samples"] is False
+
+    def test_is_stored_and_returned_in_the_detail_and_the_list(
+        self,
+        db_engine: Engine,
+        suite: SuiteTables,
+        api_client: TestClient,
+        submitted: Callable[..., Any],
+    ) -> None:
+        # E4: in the list as well, since Compare needs it for every run it lists.
+        body = submitted(independent_samples=True)
+
+        assert body["independent_samples"] is True
+        assert api_client.get(f"{RUNS}/{body['uuid']}").json()["independent_samples"] is True
+        assert listed(api_client).json()["items"][0]["independent_samples"] is True
+        with db_engine.connect() as connection:
+            assert connection.execute(select(suite.run.c.independent_samples)).scalar_one() is True
+
+    def test_rejects_null(self, submit: Callable[..., Any]) -> None:
+        response = submit(independent_samples=None)
+
+        assert response.status_code == 400
+        assert code_of(response) == "invalid_request"
 
 
 class TestImplicitCreation:
@@ -1649,7 +1677,15 @@ class TestList:
         item = listed(api_client).json()["items"][0]
 
         assert item == {
-            key: body[key] for key in ("uuid", "machine", "commit", "submitted_at", "measured_at")
+            key: body[key]
+            for key in (
+                "uuid",
+                "machine",
+                "commit",
+                "submitted_at",
+                "measured_at",
+                "independent_samples",
+            )
         }
 
     def test_is_ordered_deterministically_by_default(

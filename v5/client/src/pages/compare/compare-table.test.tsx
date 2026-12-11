@@ -344,7 +344,7 @@ describe('optional columns (CP2)', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
     expect(
       within(screen.getByRole('menu')).getByRole('group', {
-        name: statisticsOver(false),
+        name: statisticsOver(false, 'runs'),
       }),
     ).toBeInTheDocument()
   })
@@ -361,7 +361,9 @@ describe('optional columns (CP2)', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Columns' }))
     const menu = screen.getByRole('menu')
-    expect(within(menu).getByRole('group', { name: statisticsOver(true) })).toBeInTheDocument()
+    expect(
+      within(menu).getByRole('group', { name: statisticsOver(true, 'runs') }),
+    ).toBeInTheDocument()
     expect(
       within(menu)
         .getAllByRole('menuitemcheckbox')

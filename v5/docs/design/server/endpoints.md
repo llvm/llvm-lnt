@@ -289,10 +289,11 @@ DELETE /api/projects/{project}/suites/{suite}/runs/{uuid}                  -- De
 **Auth scope:** `read` for GET, `submit` for POST, `manage` for DELETE.
 
 **Run object:** `uuid`, `machine` (the machine's name), `commit` (the commit's
-identity string), `submitted_at`, `measured_at`, and `run_parameters`.
-`submitted_at` is when this instance accepted the run, and `measured_at` when
-its data was measured (see D5). `run_parameters` is the free-form blob the
-submission supplied, or `{}` if it supplied none. It
+identity string), `submitted_at`, `measured_at`, `independent_samples`, and
+`run_parameters`. `submitted_at` is when this instance accepted the run, and
+`measured_at` when its data was measured (see D5). `independent_samples` is
+whether the run declares its samples independent (see O1). `run_parameters`
+is the free-form blob the submission supplied, or `{}` if it supplied none. It
 appears in the detail response only, because it is unbounded and no list view
 displays it -- the same reason a regression's `notes` is detail-only.
 
@@ -303,11 +304,14 @@ displays it -- the same reason a regression's `notes` is detail-only.
   "commit": "014621ede7c1",
   "submitted_at": "2026-08-25T14:22:41Z",
   "measured_at": "2026-08-25T14:02:17Z",
+  "independent_samples": false,
   "run_parameters": {"build_config": "Release"}
 }
 ```
 
-The list returns the same object as the detail, without `run_parameters`. A
+The list returns the same object as the detail, without `run_parameters`. It
+includes `independent_samples`, which the Compare page needs for every run it
+lists (see CP2). A
 client that wants to show a commit's display value in a list of runs resolves
 the page's commits in one batch through `POST /commits/resolve`. The server
 does not embed the display value, whose meaning is purely a UI concern (see

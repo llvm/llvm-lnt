@@ -145,6 +145,7 @@ function ComparePage() {
             settings={settings}
             update={update}
             pValues={comparison.pValues}
+            replicates={comparison.replicates}
             exact={comparison.exact}
           />
         </div>
@@ -184,6 +185,7 @@ function ComparePage() {
         <>
           <CompareChart
             rows={table.plotted}
+            replicates={comparison.replicates}
             shadows={lines}
             revision={[...chosenRuns(a), '|', ...chosenRuns(b), '|', metric?.name].join('\n')}
             emphasis={emphasis}
@@ -191,6 +193,7 @@ function ComparePage() {
             details={(row) => (
               <BarDetails
                 row={row}
+                replicates={comparison.replicates}
                 a={a}
                 b={b}
                 states={sides.states}
@@ -207,6 +210,7 @@ function ComparePage() {
               <ColumnsMenu
                 chosen={settings.columns}
                 exact={comparison.exact}
+                replicates={comparison.replicates}
                 onChange={(keys) => update({ columns: keys })}
               />
             }

@@ -640,6 +640,7 @@ describe("the markers of the shadows' points (CP8)", () => {
   /** Render the chart of `rows` and SHADOWS, returning how to render it again with other rows. */
   function renderChart(rows: ComparisonRow[], revision = 'r') {
     const props = {
+      replicates: 'runs' as const,
       shadows: SHADOWS,
       emphasis: new ValueStore<string | null>(null),
       hovered: new ValueStore<string | null>(null),
@@ -732,7 +733,14 @@ describe('the slots of the x-axis (CP8)', () => {
   function renderChart(shadows: ShadowLine[]) {
     const emphasis = new ValueStore<string | null>(null)
     const hovered = new ValueStore<string | null>(null)
-    const props = { rows: ROWS, revision: 'r', emphasis, hovered, details: () => 'details' }
+    const props = {
+      rows: ROWS,
+      replicates: 'runs' as const,
+      revision: 'r',
+      emphasis,
+      hovered,
+      details: () => 'details',
+    }
     const { rerender } = render(<CompareChart {...props} shadows={shadows} />)
     act(() => chart().onDraw?.(GEOMETRY))
     const update = (next: ShadowLine[]) => rerender(<CompareChart {...props} shadows={next} />)

@@ -31,7 +31,7 @@ const testOf = (row: ComparisonRow) => row.test
  * page of each test that has a profile on both sides, `links`.
  */
 export function useComparisonTable(
-  { tests, rows, exact, pValues, biggerIsBetter }: Comparison,
+  { tests, rows, exact, replicates, pValues, biggerIsBetter }: Comparison,
   settings: Settings,
   update: (changes: Partial<Settings>) => void,
   links: ReadonlyMap<string, string>,
@@ -77,8 +77,9 @@ export function useComparisonTable(
     return tableColumns(
       settings.columns.filter((key) => offered.includes(key)),
       confidence,
+      replicates,
     )
-  }, [settings.columns, exact, confidence])
+  }, [settings.columns, exact, confidence, replicates])
 
   // The table's rows, in the order they are sorted in, which a range selected with Shift follows.
   // A sort by a column that is not shown is the default one, and is dropped from the URL (CP7).

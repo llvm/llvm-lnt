@@ -12,7 +12,8 @@ import { Popover } from '../../components/popover'
 import { Select } from '../../components/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
 import { parseNumber } from '../../format'
-import type { FilterKey } from './comparison'
+import { needing } from './columns'
+import type { FilterKey, ReplicateKind } from './comparison'
 import {
   appliedFilters,
   CONFIDENCES,
@@ -49,8 +50,9 @@ const FILTERS: Filter[] = [
     label: 'P-value at most',
     help:
       "Leaves out the tests that can be compared whose p-value, from Welch's t-test on the logs " +
-      "of the runs' values, is above this, and those without one: with fewer than 2 runs on a " +
-      "side, or a run's value of 0 or less.",
+      "of the runs' values, or of the samples when every selected run declares them " +
+      'independent, is above this, and those without one: with fewer than 2 of those on a side, ' +
+      'or one of 0 or less.',
     min: 0,
     max: 1,
     initial: 0.05,
@@ -76,8 +78,14 @@ const CONFIDENCE_HELP =
   "The confidence level of the interval of each test's change, which the margin classifies the " +
   'test by. A higher one leaves more tests inconclusive.'
 
-/** Why the P-value filter is disabled while a side has fewer than 2 selected runs (CP1). */
-const NO_P_VALUES = 'Disabled: a p-value needs at least 2 selected runs on each side.'
+/**
+ * Why the P-value filter is disabled while the replicates are the runs' values and a side has fewer
+ * than 2 selected runs (CP1): `replicates` says whether some selected run declares its samples
+ * independent, which the reason then says not every one does.
+ */
+function noPValues(replicates: ReplicateKind): string {
+  return `${needing('Disabled: a p-value needs at least 2 selected runs on each side', replicates)}.`
+}
 
 /** Why each control that does not apply to an exact comparison is disabled (CP1). */
 const EXACT = 'Disabled: a deterministic metric is compared exactly'
@@ -102,11 +110,10 @@ type Classification = Pick<
 interface Props {
   settings: Classification
   update(changes: Partial<Classification>): void
-  /**
-   * Whether both sides have the 2 selected runs a p-value needs, and the comparison is not exact,
-   * without which the P-value filter is disabled.
-   */
+  /** Whether a test can have a p-value, without which the P-value filter is disabled. */
   pValues: boolean
+  /** What the comparison's replicates are, which the P-value filter's reason names. */
+  replicates: ReplicateKind
   /**
    * Whether the comparison is exact (CP2 "Exact comparison"), which disables the margin, the
    * confidence, "Hide inconclusive" and the P-value filter, keeping their settings.
@@ -119,7 +126,7 @@ interface Props {
  * "Hide unchanged" and "Hide inconclusive", and the "Filters" button, which opens the filters in a
  * panel below it, each enabled with its checkbox, and its value typed.
  */
-export function ClassificationControls({ settings, update, pValues, exact }: Props) {
+export function ClassificationControls({ settings, update, pValues, replicates, exact }: Props) {
   // The value of each filter as the panel last closed, which a disabled filter opens on again: the
   // URL holds only those of the enabled filters.
   const kept = useRef<KeptValues>({})
@@ -127,7 +134,8 @@ export function ClassificationControls({ settings, update, pValues, exact }: Pro
   const applied = appliedFilters(filters, pValues)
   const applying = FILTERS.filter((filter) => applied[filter.key] !== null).length
   const ifExact = (reason: string) => (exact ? reason : undefined)
-  const pValueReason = ifExact(EXACT_REASONS.pValue) ?? (pValues ? undefined : NO_P_VALUES)
+  const pValueReason =
+    ifExact(EXACT_REASONS.pValue) ?? (pValues ? undefined : noPValues(replicates))
   return (
     <div className={styles.classification}>
       <MarginInput

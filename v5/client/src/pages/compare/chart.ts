@@ -9,7 +9,13 @@ import { markerOf, MAX_DISPLAYED_MARKERS, traceMode } from '../../chart-markers'
 import { noDataAnnotations } from '../../components/plot-annotations'
 import { compareStrings, escapeHtml, formatNumber } from '../../format'
 import { changeSummary, formatDeltaPct, formatRatio } from './columns'
-import { LABELS, type ComparisonRow, type Status, type Values } from './comparison'
+import {
+  LABELS,
+  type ComparisonRow,
+  type ReplicateKind,
+  type Status,
+  type Values,
+} from './comparison'
 
 /** A test to plot: a compared row of the main comparison, or of a shadow's (CP8). */
 export type Plottable = Pick<Values, 'a' | 'b' | 'ratio' | 'deltaPct'> & { test: string }
@@ -96,11 +102,11 @@ export function shadowLook(index: number) {
 }
 
 /**
- * A main bar's status, with its confidence interval or why it has none, or that it was compared
- * exactly, as a line of a tooltip.
+ * A main bar's status, with its confidence interval or why it has none, given what the `replicates`
+ * are, or that it was compared exactly, as a line of a tooltip.
  */
-function statusLine({ status, change }: ComparisonRow): string {
-  return escapeHtml(`Status: ${LABELS[status]}, ${changeSummary(change)}`)
+function statusLine({ status, change }: ComparisonRow, replicates: ReplicateKind): string {
+  return escapeHtml(`Status: ${LABELS[status]}, ${changeSummary(change, replicates)}`)
 }
 
 /**
@@ -138,18 +144,19 @@ function plotted<R extends Plottable>(
 
 /**
  * The bars, at `positions`, as one Plotly trace, coloured by status, whose tooltips give the
- * status, with its confidence interval or why it has none, and a last line saying that clicking a
- * bar shows its details (CP3).
+ * status, with its confidence interval or why it has none, given what the `replicates` are, and a
+ * last line saying that clicking a bar shows its details (CP3).
  */
 export function barTrace(
   bars: readonly Bar<ComparisonRow>[],
   positions: readonly number[],
+  replicates: ReplicateKind,
 ): Partial<PlotData> {
   return {
     type: 'bar',
     name: 'comparison',
     ...plotted(bars, positions, {
-      after: (bar) => `${statusLine(bar)}<br><i>Click for details</i>`,
+      after: (bar) => `${statusLine(bar, replicates)}<br><i>Click for details</i>`,
     }),
     marker: { color: bars.map((bar) => STATUS_COLORS[bar.status]) },
     // Plotly would otherwise make the bars as wide as the smallest distance between two, which is

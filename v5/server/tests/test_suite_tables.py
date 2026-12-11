@@ -293,6 +293,7 @@ class TestBuiltInColumns:
                     "submitted_at",
                     "measured_at",
                     "run_parameters",
+                    "independent_samples",
                 ],
             ),
             ("test", ["id", "name"]),

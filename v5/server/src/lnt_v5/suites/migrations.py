@@ -389,6 +389,23 @@ def _commit_branch(op: Operations, suite: StoredSuite) -> None:
     )
 
 
+def _run_independent_samples(op: Operations, suite: StoredSuite) -> None:
+    """Version 11: `{suite}.run.independent_samples`, whether a run declared its samples
+    independent (D5, O1).
+
+    No existing run declared it. PostgreSQL stores a constant default for the existing rows rather
+    than rewriting the table. `{suite}.run` has no dynamic columns, so no schema can declare an
+    entry of this name.
+    """
+    op.add_column(
+        "run",
+        sa.Column(
+            "independent_samples", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
+        schema=suite.namespace,
+    )
+
+
 STEPS: Sequence[Step] = (
     _run_uuid_collation,
     _regression_commit_set_null,
@@ -400,6 +417,7 @@ STEPS: Sequence[Step] = (
     _cleared_comment,
     _machine_display_name,
     _commit_branch,
+    _run_independent_samples,
 )
 
 

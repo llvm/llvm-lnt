@@ -5,11 +5,13 @@ import { currentUrl, query, renderPage } from '../../test/page'
 import { pickOption } from '../../test/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
 import { SUITE, metric, uuidOf } from '../../test/fixtures'
+import { statisticsOver } from './columns'
 import {
   CHANGES,
   CLASSIFIED,
   COMPARED,
   EXACT,
+  INDEPENDENT,
   comparison,
   listedTests,
   mockWorld,
@@ -185,6 +187,62 @@ describe('the classification (CP1, CP2)', () => {
   })
 })
 
+
+describe('the replicates (CP2 "Replicates")', () => {
+  /** INDEPENDENT with only run 3 selected on side B: a run on each side, both independent. */
+  const ONE_EACH = `${COMPARED}&runs_b=${uuidOf('3')}`
+
+  it('classifies from the samples, with a run on each side, when every one declares them', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(ONE_EACH)
+
+    // The values still come from the sample aggregation, the median by default.
+    expect((await comparison()).find((row) => row.startsWith('up '))).toBe(
+      'up | 100 | 150 | 50 | +50.00% | 1.5000 | Regressed',
+    )
+    expect(await statusShown('down')).toBe('Improved')
+    expect(await statusShown('flat')).toBe('Unchanged')
+    expect(statusTitle('up')).toMatch(/^90% CI is \[.*\] from samples: over the 5% margin$/)
+    expect(statusTitle('one')).toBe(
+      'Only 1 sample on side A: a CI needs at least 2 samples on each side',
+    )
+    expect(statusTitle('neg')).toBe('A sample is 0 or negative: the change has no CI')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
+    expect(
+      within(screen.getByRole('menu')).getByRole('group', {
+        name: statisticsOver(false, 'samples'),
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it("compares the runs' values while not every selected run declares them, saying so", async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(COMPARED)
+
+    expect(await statusShown('up')).toBe('Inconclusive')
+    expect(statusTitle('up')).toBe(
+      'Only 1 run on side A: a CI needs at least 2 runs on each side, since not every selected ' +
+        'run declares its samples independent',
+    )
+  })
+
+  it('enables P-value at most with a run on each side, until a run does not declare them', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(`${ONE_EACH}&max_pvalue=0.05`)
+
+    // one and neg have no p-value.
+    expect(await listedTests()).toEqual(['up', 'down'])
+    await userEvent.setup().click(runBox('5', 'B'))
+
+    await waitFor(async () => expect(await listedTests()).toHaveLength(5))
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Filters/ }))
+    const filter = screen.getByRole('checkbox', { name: 'P-value at most' })
+    expect(filter).toBeDisabled()
+    expect(filter).toHaveAccessibleDescription(
+      /^Disabled: .* on each side, since not every selected run declares its samples independent\./,
+    )
+  })
+})
 describe('Hide unchanged and Hide inconclusive (CP1)', () => {
   it('hides those rows from the table, but neither from the summary bar nor the count', async () => {
     mockWorld(CLASSIFIED)
@@ -428,7 +486,7 @@ describe('the filters (CP1)', () => {
     explains(
       'P-value at most',
       filter('P-value at most'),
-      /is above this, and those without one: with fewer than 2 runs on a side, or a run's value/,
+      /or of the samples when every selected run declares them independent, is above this/,
     )
     explains('Absolute at least', filter('Absolute at least'), /both below this in absolute value/)
   })

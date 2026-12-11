@@ -16,13 +16,15 @@ import {
   shadowTrace,
   type Bar,
 } from './chart'
-import type { ComparisonRow } from './comparison'
+import type { ComparisonRow, ReplicateKind } from './comparison'
 import type { ShadowLine } from './shadows'
 import styles from './compare.module.css'
 
 interface Props {
   /** The compared rows (CP2), which the chart plots those of that it can, in any order. */
   rows: ComparisonRow[]
+  /** What the comparison's replicates are, which the bars' tooltips name (CP2 "Replicates"). */
+  replicates: ReplicateKind
   /** The shadows' lines, each a shadow's points, sorted by their ratios (CP8). */
   shadows: readonly ShadowLine[]
   /** What the comparison is: a change resets the zoom (CP3 "Zoom"). */
@@ -82,6 +84,7 @@ function Outline({ geometry, bar, at }: { geometry: PlotGeometry; bar: Bar; at: 
  */
 export function CompareChart({
   rows,
+  replicates,
   shadows,
   revision,
   emphasis,
@@ -101,7 +104,7 @@ export function CompareChart({
 
   // The traces, and the bars the first draws: Plotly reports an event with the trace it drew, which
   // may be one drawn before the latest render, while it is drawing again.
-  const trace = useMemo(() => barTrace(bars, positions), [bars, positions])
+  const trace = useMemo(() => barTrace(bars, positions, replicates), [bars, positions, replicates])
   const lines = useMemo(
     () =>
       shadows.flatMap(({ points, label }, i) =>
