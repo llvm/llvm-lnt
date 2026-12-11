@@ -404,6 +404,7 @@ export function comparedRow(
     status,
     change,
     margin: 5,
+    replicates: 'runs',
     statisticsA: statistics,
     statisticsB: statistics,
   } satisfies ComparisonRow

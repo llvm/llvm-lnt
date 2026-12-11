@@ -48,6 +48,7 @@ function row(
   return compareRows([tested('t')], values(a), values(b), new Map([['t', change]]), {
     biggerIsBetter,
     margin,
+    replicates: 'runs',
   })[0]
 }
 
@@ -330,10 +331,17 @@ describe('runValues and sideValues', () => {
 
 describe('replicateKind', () => {
   it('is the samples only when every selected run of both sides declares them independent', () => {
-    expect(replicateKind([true, true, true])).toBe('samples')
-    expect(replicateKind([true, false, true])).toBe('runsSomeIndependent')
-    expect(replicateKind([false, false])).toBe('runs')
-    expect(replicateKind([])).toBe('runs')
+    expect(replicateKind([true], [true, true])).toBe('samples')
+    expect(replicateKind([true, false], [true])).toBe('runsSomeIndependent')
+    expect(replicateKind([true], [false])).toBe('runsSomeIndependent')
+    expect(replicateKind([false, false], [false])).toBe('runs')
+  })
+
+  it("is the runs' values while a side has no run selected, or does not list its runs yet", () => {
+    expect(replicateKind([true, true], [])).toBe('runs')
+    expect(replicateKind([], [true])).toBe('runs')
+    expect(replicateKind([true, false], [])).toBe('runs')
+    expect(replicateKind([], [])).toBe('runs')
   })
 })
 
@@ -349,15 +357,6 @@ describe('sampleReplicates', () => {
         ['u', [3]],
       ]),
     )
-  })
-
-  it('gives an interval from the samples of a single run on each side', () => {
-    const tests = [tested('t')]
-    const a = sampleReplicates(new Map([['t', [[10, 11, 9]]]]))
-    const b = sampleReplicates(new Map([['t', [[20, 21, 19]]]]))
-    const change = changes(tests, a, b, 90, false).get('t')
-    expect(change).toEqual(changeOf([10, 11, 9], [20, 21, 19], 90))
-    expect(change?.kind).toBe('interval')
   })
 })
 

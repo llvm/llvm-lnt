@@ -309,9 +309,7 @@ displays it -- the same reason a regression's `notes` is detail-only.
 }
 ```
 
-The list returns the same object as the detail, without `run_parameters`. It
-includes `independent_samples`, which the Compare page needs for every run it
-lists (see CP2). A
+The list returns the same object as the detail, without `run_parameters`. A
 client that wants to show a commit's display value in a list of runs resolves
 the page's commits in one batch through `POST /commits/resolve`. The server
 does not embed the display value, whose meaning is purely a UI concern (see

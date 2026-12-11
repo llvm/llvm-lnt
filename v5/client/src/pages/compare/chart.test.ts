@@ -125,7 +125,7 @@ describe('barTrace', () => {
   ])
 
   it('draws a bar per test at its log2 ratio, coloured by status', () => {
-    const trace = barTrace(bars, [0, 1, 2, 3], 'runs')
+    const trace = barTrace(bars, [0, 1, 2, 3])
     expect(trace.x).toEqual([0, 1, 2, 3])
     expect(trace.y).toEqual([-1, Math.log2(1.0001), Math.log2(1.001), 1])
     expect((trace.marker as { color: string[] }).color).toEqual([
@@ -137,12 +137,11 @@ describe('barTrace', () => {
   })
 
   it('draws the bars a slot wide, even apart, with empty slots between them (CP8)', () => {
-    expect(barTrace(bars, [0, 4, 5, 6], 'runs')).toMatchObject({ x: [0, 4, 5, 6], width: 0.9 })
+    expect(barTrace(bars, [0, 4, 5, 6])).toMatchObject({ x: [0, 4, 5, 6], width: 0.9 })
   })
 
   it('gives each bar its test, ratio, values, Delta % and status, the test escaped', () => {
-    const { customdata } = barTrace(bars, [0, 1, 2, 3], 'runs')
-    expect((customdata as unknown as string[][])[0]).toEqual([
+    expect((barTrace(bars, [0, 1, 2, 3]).customdata as unknown as string[][])[0]).toEqual([
       '&lt;b&gt;',
       '0.5000',
       '2',
@@ -154,28 +153,29 @@ describe('barTrace', () => {
   })
 
   it("gives a bar's status, with its interval or why it has none, then its details (CP3)", () => {
-    expect(hoverText(barTrace(bars, [0, 1, 2, 3], 'runs'), 1)).toBe(
+    expect(hoverText(barTrace(bars, [0, 1, 2, 3]), 1)).toBe(
       '<b>flat</b><br>Ratio: 1.0001<br>A: 1<br>B: 1<br>Delta %: +0.01%<br>' +
         'Status: Unchanged, 90% CI is [-1.00%, +2.00%]<br>' +
         '<i>Click for details</i><extra></extra>',
     )
-    expect(hoverText(barTrace(bars, [0, 1, 2, 3], 'runs'), 2)).toMatch(
+    expect(hoverText(barTrace(bars, [0, 1, 2, 3]), 2)).toMatch(
       /<br>Status: Inconclusive, only 1 run on side A<br><i>Click for details<\/i>/,
     )
   })
 
   it('says when the interval comes from samples, or how few of them there are (CP3)', () => {
-    expect(hoverText(barTrace(bars, [0, 1, 2, 3], 'samples'), 1)).toMatch(
+    const fromSamples = bars.map((bar) => ({ ...bar, replicates: 'samples' as const }))
+    expect(hoverText(barTrace(fromSamples, [0, 1, 2, 3]), 1)).toMatch(
       /<br>Status: Unchanged, 90% CI is \[-1\.00%, \+2\.00%\] from samples<br>/,
     )
-    expect(hoverText(barTrace(bars, [0, 1, 2, 3], 'samples'), 2)).toMatch(
+    expect(hoverText(barTrace(fromSamples, [0, 1, 2, 3]), 2)).toMatch(
       /<br>Status: Inconclusive, only 1 sample on side A<br>/,
     )
   })
 
   it("says that a deterministic metric's bar was compared exactly (CP3)", () => {
     const exact = chartBars([comparedRow('size', 100, 101, 'regressed', { kind: 'exact' })])
-    expect(hoverText(barTrace(exact, [0], 'runs'), 0)).toMatch(
+    expect(hoverText(barTrace(exact, [0]), 0)).toMatch(
       /<br>Status: Regressed, compared exactly<br><i>Click for details<\/i>/,
     )
   })
@@ -220,7 +220,7 @@ describe('shadowTrace', () => {
       comparedRow('u', 1, 1, 'unchanged', interval(0.99, 1.01)),
       comparedRow('n', 1, 1),
     ]
-    const trace = barTrace(chartBars(everyStatus), [0, 1, 2, 3], 'runs')
+    const trace = barTrace(chartBars(everyStatus), [0, 1, 2, 3])
     const statuses = (trace.marker as { color: string[] }).color
     expect(looks.some((look) => statuses.includes(look.color))).toBe(false)
   })

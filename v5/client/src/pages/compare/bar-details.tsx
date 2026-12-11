@@ -7,10 +7,13 @@ import dialog from '../../components/chart-dialog.module.css'
 import { RunSamplesTable } from '../../components/run-samples-table'
 import { graphPath } from '../../paths'
 import type { Metric } from '../../schema'
-import { statusColumn, VALUE_COLUMNS } from './columns'
-import { testRuns, type ComparisonRow, type ReplicateKind } from './comparison'
+import { BASE_COLUMNS } from './columns'
+import { testRuns, type ComparisonRow } from './comparison'
 import type { Settings } from './settings'
 import type { Side } from './use-side'
+
+/** The columns of the table the details show a test's values with: all but the test's own. */
+const VALUE_COLUMNS = BASE_COLUMNS.filter((column) => column.id !== 'test')
 
 /**
  * The runs that `side`'s samples for `test` come from, with those samples (CP2), from the samples
@@ -81,8 +84,6 @@ function useGraphLink(
 interface Props {
   /** The row of the test whose bar was clicked. */
   row: ComparisonRow
-  /** What the comparison's replicates are, which the status's tooltip names (CP2 "Replicates"). */
-  replicates: ReplicateKind
   a: Side
   b: Side
   /** The samples of the sides' runs, by `runRefKey`. */
@@ -98,13 +99,8 @@ interface Props {
  * shows them, each side's runs with their samples, and links to the test's history on the Graph
  * page, in side B's context, and to its profiles.
  */
-export function BarDetails({ row, replicates, a, b, states, metric, settings, profile }: Props) {
+export function BarDetails({ row, a, b, states, metric, settings, profile }: Props) {
   const { test } = row
-  // The columns of the table the details show a test's values with: all but the test's own.
-  const columns = [
-    ...VALUE_COLUMNS.filter((column) => column.id !== 'test'),
-    statusColumn(replicates),
-  ]
   const runsA = useTestRuns(a, states, metric.name, test)
   const runsB = useTestRuns(b, states, metric.name, test)
   const graph = useGraphLink(a, b, metric, test, settings)
@@ -112,7 +108,7 @@ export function BarDetails({ row, replicates, a, b, states, metric, settings, pr
   return (
     <>
       <dl className={dialog.info}>
-        {columns.map((column) => (
+        {VALUE_COLUMNS.map((column) => (
           <Fragment key={column.id}>
             <dt>{column.header}</dt>
             <dd>{column.cell(row)}</dd>

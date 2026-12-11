@@ -55,7 +55,10 @@ function useRunSamplesOf(
   return useMemo(() => samplesOfRuns(chosen, states), [chosen, states])
 }
 
-/** Whether each run `side` has selected declares its samples independent, once they are listed. */
+/**
+ * Whether each run `side` has selected declares its samples independent, once they are listed:
+ * none until then.
+ */
 function independenceOf({ runs, selected }: Side): boolean[] {
   return (runs.data ?? [])
     .filter((run) => selected?.has(run.uuid))
@@ -102,7 +105,10 @@ export interface Comparison {
    * exactly, without a margin, a confidence, intervals or p-values (CP2 "Exact comparison").
    */
   exact: boolean
-  /** What the replicates are, which the tests' changes come from (CP2 "Replicates"). */
+  /**
+   * What the replicates are, which the tests' changes come from (CP2 "Replicates"), for what has
+   * no row: each row names its own.
+   */
   replicates: ReplicateKind
   /**
    * Whether a test can have a p-value: the comparison is not exact, and either the replicates are
@@ -121,7 +127,7 @@ export function useComparison(
   metric: Metric | undefined,
   settings: Settings,
 ): Comparison {
-  const replicates = replicateKind([...independenceOf(a), ...independenceOf(b)])
+  const replicates = replicateKind(independenceOf(a), independenceOf(b))
   const sideA = useSideComparison(a, states, metric?.name, settings, replicates)
   const sideB = useSideComparison(b, states, metric?.name, settings, replicates)
   const { samples: samplesA, replicates: replicatesA, values: valuesA } = sideA
@@ -146,9 +152,9 @@ export function useComparison(
   const rows = useMemo(
     () =>
       tests && valuesA && valuesB && changed
-        ? compareRows(tests, valuesA, valuesB, changed, { biggerIsBetter, margin })
+        ? compareRows(tests, valuesA, valuesB, changed, { biggerIsBetter, margin, replicates })
         : NO_ROWS,
-    [tests, valuesA, valuesB, changed, biggerIsBetter, margin],
+    [tests, valuesA, valuesB, changed, biggerIsBetter, margin, replicates],
   )
   const enoughRuns = [a, b].every((side) => chosenRuns(side).length >= MIN_REPLICATES)
   const pValues = !exact && (replicates === 'samples' || enoughRuns)

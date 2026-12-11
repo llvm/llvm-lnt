@@ -134,7 +134,7 @@ O2).
   other, so that they vary as much as separate runs would, as when each
   repetition runs in a process of its own. It describes how the run was
   measured, and lets the Compare page compute a confidence interval from
-  samples rather than from runs (see CP2 "Computation Reference").
+  samples rather than from runs (see CP2 "Replicates").
 - `tests`: required list of test entries, which may be empty. Each entry has a
   `name`, its `samples`, and optionally a `profile`.
   - `name` is required, non-empty, and no longer than `{suite}.test.name`

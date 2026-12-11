@@ -73,9 +73,9 @@ Each side has its own controls:
   which explains on hover what that changes (see CP2 "Replicates"), and which
   assistive technology reads as part of the name of the run's checkbox. Every
   run is selected when a commit is picked, unless the URL names some of them
-  (see CP7). Rows are selected one at
-  a time, a range at a time with Shift, or all at once from the header (see
-  AR10). Before a commit is selected, the list says "Select a commit first".
+  (see CP7). Rows are selected one at a time, a range at a time with Shift, or
+  all at once from the header (see AR10). Before a commit is selected, the list
+  says "Select a commit first".
 
 Each side's controls span its box, and the two sides share the width equally,
 so that nothing moves as a side's selections change, such as when its runs are
@@ -137,9 +137,10 @@ Global controls, shared by both sides:
     "Replicates") and a side has fewer than 2 selected runs, or while the
     comparison is exact (see CP2 "Exact comparison"), no test can have one:
     the filter's checkbox and value are then disabled, saying why on hover and
-    to assistive technology, and the filter does not apply. When some selected
-    run declares its samples independent, the reason also says that not every
-    one does. The filter keeps its setting, in the URL too.
+    to assistive technology, and the filter does not apply. When both sides
+    have selected runs, some of which declare their samples independent, the
+    reason also says that not every one does. The filter keeps its setting, in
+    the URL too.
   - **Absolute at least** (0 by default, at least 0): max(|Value A|,
     |Value B|), in the metric's unit, is at least the value. For measurements
     too small to be meaningful.
@@ -276,9 +277,9 @@ all use these rows.
   them. The CI and the p-value come from the replicates (see "Replicates"). A
   line above the Columns menu's items says so, and whether the replicates are
   the runs' values or the samples. An exact comparison has neither (see "Exact
-  comparison"): the menu then leaves them out,
-  and its line says so instead, and the table does not show them, even while
-  `columns` holds them (see CP7). A CI is shown as its estimate followed by its
+  comparison"): the menu then leaves them out, and its line says so instead,
+  and the table does not show them, even while `columns` holds them (see
+  CP7). A CI is shown as its estimate followed by its
   bounds in brackets, each a percentage change shown as Delta % is, as in
   `+58.12% [-16.03%, +197.40%]`. A bound too large to be represented is shown
   as `+∞%`. A CI sorts by its estimate. A p-value is shown as AR6 shows a
@@ -343,14 +344,15 @@ N/A.
 
 **Replicates.** A side's replicates for a test are the independent observations
 it contributes to the confidence interval of the test's change (see below).
-When every selected run of both sides declares its samples independent (see
-O1), they are the side's samples for the test. Otherwise, they are its runs' values of the test (see
-"Aggregation pipeline"). This is decided once for the comparison, for every
-test. Samples are used only when both sides' are, since comparing one side's
-runs' values with the other's samples would compare different quantities: with
-the sample aggregation set to `min`, for instance, a change would appear that
-only the computation makes. When the replicates are samples, the sample
-aggregation still gives Value A and Value B, but plays no part in the interval.
+When both sides have selected runs, and every one of them declares its samples
+independent (see O1), they are the side's samples for the test. Otherwise,
+including while a side's runs are not listed yet (see AR2 "State"), they are
+its runs' values of the test (see "Aggregation pipeline"). This is decided once
+for the comparison, for every test. Comparing one side's runs' values with the
+other's samples would compare different quantities: with the sample
+aggregation set to `min`, for instance, a change would appear that only the
+computation makes. When the replicates are samples, the sample aggregation
+still gives Value A and Value B, but plays no part in the interval.
 
 **Confidence interval of the change.** The replicate is the independent unit:
 each side contributes its replicates for the test (see "Replicates"),
@@ -392,9 +394,9 @@ side varies and the two are equal.
 fully, so when the suites of both sides mark the metric `deterministic`, its
 tests are compared exactly rather than from a confidence interval, whatever the
 number of runs and whatever they declare. Otherwise, as when only one side's
-suite marks it, confidence intervals apply as above. A test's change has neither an interval nor a
-p-value, and its status comes from the sign of its Delta, with
-`bigger_is_better`:
+suite marks it, confidence intervals apply as above. A test's change has
+neither an interval nor a p-value, and its status comes from the sign of its
+Delta, with `bigger_is_better`:
 
 | Status       | Rule |
 |--------------|------|

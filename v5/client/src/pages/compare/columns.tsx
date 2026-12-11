@@ -100,7 +100,7 @@ function noIntervalReason(change: NoInterval, replicates: ReplicateKind): string
     return replicates === 'samples' ? 'a sample is 0 or negative' : "a run's value is 0 or negative"
   }
   const sides = change.sides === 'both' ? 'each side' : `side ${change.sides}`
-  return `only ${plural(1, replicateNoun(replicates))} on ${sides}`
+  return `only 1 ${replicateNoun(replicates)} on ${sides}`
 }
 
 /**
@@ -213,8 +213,8 @@ function statusLabel(status: Status, detail?: string): ReactNode {
   )
 }
 
-/** The columns every comparison table shows before the optional ones (CP2). */
-export const VALUE_COLUMNS: CompareColumn[] = [
+/** The columns every comparison table shows, whichever optional ones it does too. */
+export const BASE_COLUMNS: CompareColumn[] = [
   {
     id: 'test',
     header: 'Test',
@@ -227,14 +227,7 @@ export const VALUE_COLUMNS: CompareColumn[] = [
   numberColumn('delta', 'Delta', (row) => row.delta, formatValue, bothTitle),
   numberColumn('delta_pct', 'Delta %', (row) => row.deltaPct, formatDeltaPct, bothTitle),
   numberColumn('ratio', 'Ratio', (row) => row.ratio, formatRatio, bothTitle),
-]
-
-/**
- * The Status column, which every comparison table shows last, given what the `replicates` are,
- * which its tooltip names.
- */
-export function statusColumn(replicates: ReplicateKind): CompareColumn {
-  return {
+  {
     id: 'status',
     header: 'Status',
     looks: ['nowrap'],
@@ -243,15 +236,15 @@ export function statusColumn(replicates: ReplicateKind): CompareColumn {
         row.status,
         row.test === null
           ? undefined
-          : describeStatus(row.status, row.change, row.margin, replicates),
+          : describeStatus(row.status, row.change, row.margin, row.replicates),
       ),
     // N/A after every other status, in both directions, as a row without a value is.
     sortKey: (row) => (row.status === 'na' ? null : STATUSES.indexOf(row.status)),
     csv: [
       { header: 'Status', value: (row) => (row.status === 'na' ? null : LABELS[row.status]) },
     ],
-  }
-}
+  },
+]
 
 /** The optional statistics columns (CP2 "Optional columns"), as `columns` names them (CP7). */
 export const OPTIONAL_KEYS = [
@@ -391,25 +384,17 @@ export function optionalLabel(key: OptionalKey): string {
 
 /**
  * The table's columns with the optional ones `shown`, in the order of `OPTIONAL_KEYS`, between Ratio
- * and Status, the CI at `confidence`, a percentage, if it is shown, and the status's tooltip naming
- * what the `replicates` are.
+ * and Status, the CI at `confidence`, a percentage, if it is shown.
  */
-export function tableColumns(
-  shown: readonly OptionalKey[],
-  confidence: number,
-  replicates: ReplicateKind,
-): CompareColumn[] {
+export function tableColumns(shown: readonly OptionalKey[], confidence: number): CompareColumn[] {
   const optional = OPTIONAL_KEYS.filter((key) => shown.includes(key)).flatMap((key) =>
     OPTIONAL[key].columns(key, confidence),
   )
-  return [...VALUE_COLUMNS, ...optional, statusColumn(replicates)]
+  return [...BASE_COLUMNS.slice(0, -1), ...optional, ...BASE_COLUMNS.slice(-1)]
 }
 
-/**
- * Every column of the table, whichever are shown, at any confidence and whatever the replicates: it
- * only names headers and sorts.
- */
-const ALL_COLUMNS = tableColumns(OPTIONAL_KEYS, 90, 'runs')
+/** Every column of the table, whichever are shown, at any confidence: it only names headers. */
+const ALL_COLUMNS = tableColumns(OPTIONAL_KEYS, 90)
 
 /** Every column the table can sort by, as `sort` names them (CP7). */
 export const SORTABLE = ALL_COLUMNS.map((column) => column.id)

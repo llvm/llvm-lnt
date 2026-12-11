@@ -342,15 +342,21 @@ export function sideValues(perRun: RunValues, runAgg: Aggregation): Map<string, 
 
 /**
  * What the replicates of a comparison are (CP2 "Replicates"), which its confidence intervals come
- * from: the samples, when every selected run of both sides declares its samples independent, or
- * else the runs' values, `runsSomeIndependent` while some of those runs do declare it, for the
- * page to say why the samples are not used.
+ * from: the samples, when both sides have selected runs and every one declares its samples
+ * independent, or else the runs' values, `runsSomeIndependent` while some of those runs do declare
+ * it, for the page to say why the samples are not used.
  */
 export type ReplicateKind = 'samples' | 'runs' | 'runsSomeIndependent'
 
-/** What the replicates are, given whether each selected run of both sides declares independence. */
-export function replicateKind(independent: readonly boolean[]): ReplicateKind {
-  if (independent.length > 0 && independent.every(Boolean)) return 'samples'
+/**
+ * What the replicates are, given whether each run sides `a` and `b` have selected declares its
+ * samples independent: the runs' values while a side has none, as before it lists its runs
+ * (AR2 "State").
+ */
+export function replicateKind(a: readonly boolean[], b: readonly boolean[]): ReplicateKind {
+  if (a.length === 0 || b.length === 0) return 'runs'
+  const independent = [...a, ...b]
+  if (independent.every(Boolean)) return 'samples'
   return independent.some(Boolean) ? 'runsSomeIndependent' : 'runs'
 }
 
@@ -418,7 +424,7 @@ function statusOfDelta(delta: number, biggerIsBetter: boolean): Status {
  */
 function statusOfBounds(
   { low, high }: { low: number; high: number },
-  { margin, biggerIsBetter }: RowOptions,
+  { margin, biggerIsBetter }: Classifying,
 ): Status {
   // The margin's band, [1 / (1 + m), 1 + m], is symmetric around 0 in log space.
   const edge = Math.log1p(margin / 100)
@@ -447,6 +453,8 @@ export interface ComparisonRow extends ComparedTest, Values {
   change: Change
   /** The margin, as a percentage, its status was classified against, which its tooltip names. */
   margin: number
+  /** What its change's replicates are, which its tooltip names (CP2 "Replicates"). */
+  replicates: ReplicateKind
 }
 
 /** How `a` and `b`, each side's value of a test, differ (CP2 "Per-test derived columns"). */
@@ -465,10 +473,16 @@ function derive(
 /** The values of a row that has nothing to compare: N/A throughout. */
 const NOTHING: Values = { a: null, b: null, delta: null, deltaPct: null, ratio: null, status: 'na' }
 
-export interface RowOptions {
+/** How a status is classified. */
+export interface Classifying {
   biggerIsBetter: boolean
   /** The margin, as a percentage (CP1). */
   margin: number
+}
+
+export interface RowOptions extends Classifying {
+  /** What the changes' replicates are. */
+  replicates: ReplicateKind
 }
 
 /** `test`, with each side's value of it (see `sideValues`), and how they differ. */
@@ -490,7 +504,7 @@ export function valueRow(
 function statusOfRow(
   { delta, ratio }: ValueRow,
   change: Change,
-  { biggerIsBetter, margin }: RowOptions,
+  { biggerIsBetter, margin }: Classifying,
 ): Status {
   if (delta === null) return 'na'
   if (change.kind === 'exact') return statusOfDelta(delta, biggerIsBetter)
@@ -513,7 +527,8 @@ export function compareRows(
     const row = valueRow(test.test, valuesA, valuesB)
     const change = changesOf.get(test.test)!
     const status = statusOfRow(row, change, options)
-    return { ...test, ...row, status, change, margin: options.margin }
+    const { margin, replicates } = options
+    return { ...test, ...row, status, change, margin, replicates }
   })
 }
 
@@ -551,7 +566,7 @@ function geomean(values: readonly number[]): number {
  */
 export function geomeanRow(
   rows: readonly Values[],
-  options: RowOptions,
+  options: Classifying,
   exact: boolean,
 ): Values {
   const pairs: [number, number][] = []

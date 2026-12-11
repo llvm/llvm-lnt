@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { currentUrl, query, renderPage } from '../../test/page'
+import { mockApi } from '../../test/mock-api'
+import { server } from '../../test/server'
+import { currentUrl, gate, query, renderPage } from '../../test/page'
 import { pickOption } from '../../test/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
 import { SUITE, metric, uuidOf } from '../../test/fixtures'
@@ -187,7 +189,6 @@ describe('the classification (CP1, CP2)', () => {
   })
 })
 
-
 describe('the replicates (CP2 "Replicates")', () => {
   /** INDEPENDENT with only run 3 selected on side B: a run on each side, both independent. */
   const ONE_EACH = `${COMPARED}&runs_b=${uuidOf('3')}`
@@ -215,6 +216,24 @@ describe('the replicates (CP2 "Replicates")', () => {
     ).toBeInTheDocument()
   })
 
+  it('takes no part of the sample aggregation in an interval from the samples', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(ONE_EACH)
+    const rowOf = async (test: string) =>
+      (await comparison()).find((row) => row.startsWith(`${test} `))
+    expect(await rowOf('up')).toBe('up | 100 | 150 | 50 | +50.00% | 1.5000 | Regressed')
+    const titles = ['up', 'down', 'flat'].map(statusTitle)
+
+    await pickOption('Sample aggregation', 'min')
+
+    await waitFor(async () =>
+      expect(await rowOf('up')).toBe('up | 99 | 149 | 50 | +50.51% | 1.5051 | Regressed'),
+    )
+    expect(await statusShown('down')).toBe('Improved')
+    expect(await statusShown('flat')).toBe('Unchanged')
+    expect(['up', 'down', 'flat'].map(statusTitle)).toEqual(titles)
+  })
+
   it("compares the runs' values while not every selected run declares them, saying so", async () => {
     mockWorld(INDEPENDENT)
     renderPage(COMPARED)
@@ -230,7 +249,7 @@ describe('the replicates (CP2 "Replicates")', () => {
     mockWorld(INDEPENDENT)
     renderPage(`${ONE_EACH}&max_pvalue=0.05`)
 
-    // one and neg have no p-value.
+    // one and neg have no p-value, and flat's is above 0.05.
     expect(await listedTests()).toEqual(['up', 'down'])
     await userEvent.setup().click(runBox('5', 'B'))
 
@@ -242,7 +261,36 @@ describe('the replicates (CP2 "Replicates")', () => {
       /^Disabled: .* on each side, since not every selected run declares its samples independent\./,
     )
   })
+
+  it("disables P-value at most until both sides list a selected run, whatever one side's declare", async () => {
+    const held = gate()
+    mockWorld(INDEPENDENT)
+    // Side B's runs are listed only once released, while side A's, all independent, already are.
+    server.use(
+      mockApi('get', '/api/projects/{project}/suites/{suite}/runs', async ({ request }) => {
+        if (new URL(request.url).searchParams.get('commit') === 'c2') await held.promise
+      }),
+    )
+    renderPage(`${ONE_EACH}&max_pvalue=0.05`)
+    const user = userEvent.setup()
+    const filter = async () => {
+      await user.click(screen.getByRole('button', { name: /^Filters/ }))
+      return screen.getByRole('checkbox', { name: 'P-value at most' })
+    }
+    const reason = /^Disabled: a p-value needs at least 2 selected runs on each side\. Leaves/
+
+    await waitFor(() => expect(runBox('1', 'A')).toBeChecked())
+    expect(await filter()).toHaveAccessibleDescription(reason)
+    await user.keyboard('{Escape}')
+
+    held.open()
+    expect(await listedTests()).toEqual(['up', 'down'])
+    // With no run selected on side B, nothing is known of its runs either.
+    await user.click(runBox('3', 'B'))
+    expect(await filter()).toHaveAccessibleDescription(reason)
+  })
 })
+
 describe('Hide unchanged and Hide inconclusive (CP1)', () => {
   it('hides those rows from the table, but neither from the summary bar nor the count', async () => {
     mockWorld(CLASSIFIED)

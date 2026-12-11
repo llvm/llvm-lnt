@@ -185,7 +185,6 @@ function ComparePage() {
         <>
           <CompareChart
             rows={table.plotted}
-            replicates={comparison.replicates}
             shadows={lines}
             revision={[...chosenRuns(a), '|', ...chosenRuns(b), '|', metric?.name].join('\n')}
             emphasis={emphasis}
@@ -193,7 +192,6 @@ function ComparePage() {
             details={(row) => (
               <BarDetails
                 row={row}
-                replicates={comparison.replicates}
                 a={a}
                 b={b}
                 states={sides.states}
