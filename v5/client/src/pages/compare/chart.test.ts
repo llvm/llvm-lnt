@@ -162,6 +162,13 @@ describe('barTrace', () => {
       /<br>Status: Inconclusive, only 1 run on side A<br><i>Click for details<\/i>/,
     )
   })
+
+  it("says that a deterministic metric's bar was compared exactly (CP3)", () => {
+    const exact = chartBars([comparedRow('size', 100, 101, 'regressed', { kind: 'exact' })])
+    expect(hoverText(barTrace(exact, [0]), 0)).toMatch(
+      /<br>Status: Regressed, compared exactly<br><i>Click for details<\/i>/,
+    )
+  })
 })
 
 describe('shadowTrace', () => {

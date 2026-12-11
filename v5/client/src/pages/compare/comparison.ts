@@ -8,8 +8,10 @@
  * 2. `runValues`: each run's value of each test, with the sample aggregation.
  * 3. `sideValues`: a side's value of each test, from its runs' values, with the run aggregation.
  * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides' runs'
- *    values, with its confidence interval at the confidence chosen (see `changeOf`).
- * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen.
+ *    values, with its confidence interval at the confidence chosen (see `changeOf`), unless the
+ *    comparison is exact (CP2 "Exact comparison").
+ * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen, or
+ *    from the sign of Delta for a test compared exactly.
  */
 
 import { aggregate, mean, type Aggregation } from '../../aggregation'
@@ -229,8 +231,18 @@ export interface Interval {
   pValue: number
 }
 
-/** A test's change: its confidence interval, or why it has none. */
-export type Change = Interval | NoInterval
+/**
+ * The change of a test compared exactly (CP2 "Exact comparison"): from the sign of its Delta,
+ * rather than from a confidence interval.
+ */
+export interface Exact {
+  kind: 'exact'
+}
+
+const EXACT: Exact = { kind: 'exact' }
+
+/** A test's change: its confidence interval, or why it has none, or that it is compared exactly. */
+export type Change = Interval | NoInterval | Exact
 
 /**
  * The change between `a` and `b`, two sides' runs' values for a test, with its confidence interval
@@ -327,15 +339,22 @@ export function sideValues(perRun: RunValues, runAgg: Aggregation): Map<string, 
   return values
 }
 
-/** The change of each test, at `confidence`, a percentage, from its runs' values on each side. */
+/**
+ * The change of each test, at `confidence`, a percentage, from its runs' values on each side, or,
+ * in an `exact` comparison, that it is compared exactly.
+ */
 export function changes(
   tests: readonly ComparedTest[],
   a: RunValues,
   b: RunValues,
   confidence: number,
+  exact: boolean,
 ): Map<string, Change> {
   return new Map(
-    tests.map(({ test }) => [test, changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence)]),
+    tests.map(({ test }) => [
+      test,
+      exact ? EXACT : changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence),
+    ]),
   )
 }
 
@@ -347,11 +366,24 @@ export const STATUSES = [...COMPARABLE, 'na'] as const
 
 export type Status = (typeof STATUSES)[number]
 
-/** The status of a test whose sides can be compared, from its change (CP2). */
-export function statusOf(change: Change, margin: number, biggerIsBetter: boolean): Status {
+/**
+ * The status of a test whose sides can be compared, from its interval, or its lack of one (CP2
+ * "Status classification").
+ */
+export function statusOf(
+  change: Interval | NoInterval,
+  margin: number,
+  biggerIsBetter: boolean,
+): Status {
   return change.kind === 'interval'
     ? statusOfBounds(change, { margin, biggerIsBetter })
     : 'inconclusive'
+}
+
+/** The status of a change compared exactly, from the sign of its Delta (CP2 "Exact comparison"). */
+function statusOfDelta(delta: number, biggerIsBetter: boolean): Status {
+  if (delta === 0) return 'unchanged'
+  return delta > 0 === biggerIsBetter ? 'improved' : 'regressed'
 }
 
 /**
@@ -398,9 +430,10 @@ function derive(
 ): Pick<Values, 'delta' | 'deltaPct' | 'ratio'> {
   if (a === null || b === null) return { delta: null, deltaPct: null, ratio: null }
   const delta = b - a
-  if (a === 0) return { delta, deltaPct: null, ratio: null }
-  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline.
-  return { delta, deltaPct: (delta / Math.abs(a)) * 100, ratio: b / a }
+  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline, and is infinite
+  // from a zero one, unless Delta is 0 too.
+  const deltaPct = delta === 0 ? 0 : (delta / Math.abs(a)) * 100
+  return { delta, deltaPct, ratio: a === 0 ? null : b / a }
 }
 
 /** The values of a row that has nothing to compare: N/A throughout. */
@@ -424,22 +457,37 @@ export function valueRow(
 }
 
 /**
+ * The status of `row`, a test with `change` (CP2): N/A when a side has no value, from the sign of
+ * its Delta when it is compared exactly, and otherwise from its interval, unless the baseline is 0,
+ * which makes it N/A.
+ */
+function statusOfRow(
+  { delta, ratio }: ValueRow,
+  change: Change,
+  { biggerIsBetter, margin }: RowOptions,
+): Status {
+  if (delta === null) return 'na'
+  if (change.kind === 'exact') return statusOfDelta(delta, biggerIsBetter)
+  if (ratio === null) return 'na'
+  return statusOf(change, margin, biggerIsBetter)
+}
+
+/**
  * The rows of `tests`, from each side's values (see `sideValues`) and each test's change (see
- * `changes`). A test's status is N/A when a side has no value or the baseline is 0, and comes from
- * its change otherwise.
+ * `changes`), each with its status (see `statusOfRow`).
  */
 export function compareRows(
   tests: readonly ComparedTest[],
   valuesA: ReadonlyMap<string, number>,
   valuesB: ReadonlyMap<string, number>,
   changesOf: ReadonlyMap<string, Change>,
-  { biggerIsBetter, margin }: RowOptions,
+  options: RowOptions,
 ): ComparisonRow[] {
   return tests.map((test) => {
     const row = valueRow(test.test, valuesA, valuesB)
     const change = changesOf.get(test.test)!
-    const status = row.ratio === null ? 'na' : statusOf(change, margin, biggerIsBetter)
-    return { ...test, ...row, status, change, margin }
+    const status = statusOfRow(row, change, options)
+    return { ...test, ...row, status, change, margin: options.margin }
   })
 }
 
@@ -472,11 +520,13 @@ function geomean(values: readonly number[]): number {
 /**
  * The geomean summary row of `rows`, the compared rows (CP2): over those where both sides have a
  * value and neither is 0. Its status is that of its Ratio, a point, against the margin, as
- * `options` hold them. With no such row, every value is null and the status N/A.
+ * `options` hold them, or, in an `exact` comparison, that of the sign of its Delta. With no
+ * such row, every value is null and the status N/A.
  */
 export function geomeanRow(
   rows: readonly Values[],
   options: RowOptions,
+  exact: boolean,
 ): Values {
   const pairs: [number, number][] = []
   for (const { a, b } of rows) {
@@ -488,7 +538,11 @@ export function geomeanRow(
   // Over the same tests, the geomean of the ratios is that of B over that of A.
   const derived = derive(a, b)
   const log = Math.log(derived.ratio!)
-  return { a, b, ...derived, status: statusOfBounds({ low: log, high: log }, options) }
+  // Changes that cancel out may leave a Delta that only rounding makes other than 0.
+  const status = exact
+    ? statusOfDelta(derived.delta!, options.biggerIsBetter)
+    : statusOfBounds({ low: log, high: log }, options)
+  return { a, b, ...derived, status }
 }
 
 /** The categories of the summary bar (CP4), in the order it shows them. */

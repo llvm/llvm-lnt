@@ -64,7 +64,8 @@ machines:
   ``display_name`` equal to the metric's name, which is how v4 reports a metric
   without one. Other keys are dropped. Only the ``real`` metrics are shown on
   the Dashboard (``dashboard``): a ``Status`` metric holds codes rather than
-  quantities, and a ``text`` one cannot be shown.
+  quantities, and a ``text`` one cannot be shown. No metric is marked
+  ``deterministic``, since v4 has no notion of one.
 - **Machine fields**: one ``text`` field per v4 machine field, followed by one
   ``text`` field per other key found on any of the suite's machines, other than
   ``id`` and ``name``, in alphabetical order. v4 machines can hold keys that

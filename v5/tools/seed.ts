@@ -2,7 +2,9 @@
  * Populates an LNT v5 instance with development data, through its public REST API:
  *
  * - the `libcxx` project ("libc++"), with the `benchmarks` suite ("Microbenchmarks") and its real
- *   runs from server/tests/data/libcxx, and the `header-sizes` suite, without runs;
+ *   runs from server/tests/data/libcxx, the `header-sizes` suite, without runs, and the `code-size`
+ *   suite ("Code Size"), with a deterministic metric measured once per commit (see
+ *   `codeSizeRuns`);
  * - the `llvm` project ("LLVM"), with the `nts` suite and its real runs from server/tests/data/nts;
  * - the `swift` project, without a display name or suites;
  * - a synthetic history of `libcxx/benchmarks`, with regressions, profiles, machines beyond the
@@ -70,6 +72,52 @@ export const BENCHMARKS: SuiteRef = { project: 'libcxx', suite: 'benchmarks' }
 /** The seeded suite of the real nts runs. */
 export const NTS: SuiteRef = { project: 'llvm', suite: 'nts' }
 
+/** The seeded suite of a deterministic metric, measured once per commit. */
+export const CODE_SIZE: SuiteRef = { project: 'libcxx', suite: 'code-size' }
+
+/** The machine of `CODE_SIZE`. */
+export const CODE_SIZE_MACHINE = 'linux-x86_64-clang'
+
+/**
+ * Each test's code size at each commit of `CODE_SIZE`, null where the commit did not measure it:
+ * the cases an exact comparison of the first two commits has to handle (CP2 "Exact comparison").
+ */
+const CODE_SIZES: Record<string, (number | null)[]> = {
+  'std::vector<int>::push_back': [1200, 1200, 1200],
+  'std::sort<int*>': [4096, 3900, 3952],
+  'std::string::find': [800, 880, 880],
+  // A change far below any margin, which an exact comparison still sees.
+  'std::regex_match': [20000, 20010, 20010],
+  // Optimized away, then back from nothing: both from or to a zero.
+  'std::optional<int>::value': [64, 0, 0],
+  'std::bit_cast<float>': [0, 32, 32],
+  'std::monostate::operator==': [0, 0, 0],
+  'std::any_cast<int>': [512, null, null],
+  'std::flat_map<int,int>::find': [null, 2048, 2048],
+}
+
+/** The commits of `CODE_SIZE`, oldest first, by commit string: `r` followed by the ordinal. */
+export const CODE_SIZE_COMMITS = ['r600000', 'r600100', 'r600200']
+
+/**
+ * The runs of `CODE_SIZE`: one per commit, a day apart, which measures each test's code size, and
+ * the time it takes to compile, which is not deterministic, and so needs more runs to be classified.
+ */
+function codeSizeRuns(): Submission[] {
+  return CODE_SIZE_COMMITS.map((commit, i) => ({
+    format_version: '5',
+    machine: { name: CODE_SIZE_MACHINE },
+    commit: { value: commit, ordinal: Number(commit.slice(1)) },
+    measured_at: new Date(Date.UTC(2026, 8, 1 + i, 12)).toISOString(),
+    tests: Object.entries(CODE_SIZES).flatMap(([name, sizes]) => {
+      const size = sizes[i]
+      if (size === null) return []
+      const compileTime = 0.5 + size / 10000 + 0.01 * i
+      return [{ name, samples: [{ code_size: size, compile_time: compileTime }] }]
+    }),
+  }))
+}
+
 // In the order they are created in, which is the order the instance lists them in (D7): the suite
 // with runs first.
 export const PROJECTS: Project[] = [
@@ -107,6 +155,34 @@ export const PROJECTS: Project[] = [
           ],
           machine_fields: [],
           commit_fields: [],
+        },
+      },
+      {
+        name: 'code-size',
+        display_name: 'Code Size',
+        schema: {
+          metrics: [
+            {
+              name: 'code_size',
+              type: 'integer',
+              display_name: 'Code Size',
+              unit: 'bytes',
+              unit_abbrev: 'B',
+              deterministic: true,
+            },
+            {
+              name: 'compile_time',
+              type: 'real',
+              display_name: 'Compile Time',
+              unit: 'seconds',
+              unit_abbrev: 's',
+            },
+          ],
+          machine_fields: [],
+          commit_fields: [],
+        },
+        async extra(api) {
+          await submitAll(api, CODE_SIZE, codeSizeRuns())
         },
       },
     ],

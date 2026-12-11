@@ -21,6 +21,7 @@ import {
   type ComparisonRow,
 } from './comparison'
 import { chosenRuns } from './loading'
+import { comparedExactly } from './metrics'
 import { confidenceOf, type Settings } from './settings'
 import type { Side, Sides } from './use-side'
 
@@ -79,8 +80,13 @@ export interface Comparison {
   /** Their rows, or none until then. */
   rows: ComparisonRow[]
   /**
-   * Whether both sides have at least 2 selected runs, which a p-value needs: otherwise no test has
-   * one, and the P-value filter does not apply (CP1).
+   * Whether both sides' suites mark the metric deterministic, so that its tests are compared
+   * exactly, without a margin, a confidence, intervals or p-values (CP2 "Exact comparison").
+   */
+  exact: boolean
+  /**
+   * Whether both sides have at least 2 selected runs, which a p-value needs, and the comparison is
+   * not exact: otherwise no test has one, and the P-value filter does not apply (CP1).
    */
   pValues: boolean
   /** Side A's value of each test, which the shadows are compared with too (CP8). */
@@ -104,9 +110,10 @@ export function useComparison(
   )
   // The tests' changes, which changing the margin does not compute again (CP2).
   const confidence = confidenceOf(settings)
+  const exact = comparedExactly(metric?.name, a.schema, b.schema)
   const changed = useMemo(
-    () => tests && perRunA && perRunB && changes(tests, perRunA, perRunB, confidence),
-    [tests, perRunA, perRunB, confidence],
+    () => tests && perRunA && perRunB && changes(tests, perRunA, perRunB, confidence, exact),
+    [tests, perRunA, perRunB, confidence, exact],
   )
   const biggerIsBetter = metric?.bigger_is_better ?? false
   const { margin } = settings
@@ -117,6 +124,6 @@ export function useComparison(
         : NO_ROWS,
     [tests, valuesA, valuesB, changed, biggerIsBetter, margin],
   )
-  const pValues = chosenRuns(a).length >= MIN_RUNS && chosenRuns(b).length >= MIN_RUNS
-  return { tests, rows, pValues, valuesA, biggerIsBetter }
+  const pValues = !exact && chosenRuns(a).length >= MIN_RUNS && chosenRuns(b).length >= MIN_RUNS
+  return { tests, rows, exact, pValues, valuesA, biggerIsBetter }
 }

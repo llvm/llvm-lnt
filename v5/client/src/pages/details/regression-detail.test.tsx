@@ -1006,6 +1006,7 @@ const WITH_TEXT: SuiteSchema = {
       unit_abbrev: null,
       bigger_is_better: false,
       dashboard: false,
+      deterministic: false,
     },
   ],
 }

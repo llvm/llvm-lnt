@@ -4,11 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { currentUrl, query, renderPage } from '../../test/page'
 import { pickOption } from '../../test/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
-import { SUITE, uuidOf } from '../../test/fixtures'
+import { SUITE, metric, uuidOf } from '../../test/fixtures'
 import {
   CHANGES,
   CLASSIFIED,
   COMPARED,
+  EXACT,
   comparison,
   listedTests,
   mockWorld,
@@ -473,6 +474,121 @@ describe('the filters (CP1)', () => {
     expect(threshold).toBeDisabled()
     expect(threshold).toHaveValue('0.05')
     expect(screen.getByRole('checkbox', { name: 'P-value at most' })).toBeEnabled()
+  })
+})
+
+describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
+  it('classifies each test from the sign of its Delta, zero baselines included', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&margin=50`)
+
+    const rows = await comparison()
+    const statuses = Object.fromEntries(
+      rows.map((row) => [row.split(' | ')[0], row.split(' | ').at(-1)]),
+    )
+    expect(statuses).toEqual({
+      // Over same, up and down: 4 × 101 × 99 is below 4 × 100 × 100.
+      Geomean: 'Improved',
+      same: 'Unchanged',
+      up: 'Regressed',
+      down: 'Improved',
+      appeared: 'Regressed',
+      gone: 'Improved',
+      zero: 'Unchanged',
+      only: 'N/A',
+    })
+    expect(rows.find((row) => row.startsWith('appeared |'))).toBe(
+      'appeared | 0 | 5 | 5 | +∞% | N/A | Regressed',
+    )
+    expect(statusTitle('up')).toBe('Compared exactly: the metric is deterministic')
+    expect(statusTitle('appeared')).toBe('Compared exactly: the metric is deterministic')
+    expect(summary()).toEqual([
+      'Improved 2 (33.3%)',
+      'Regressed 2 (33.3%)',
+      'Unchanged 2 (33.3%)',
+      'Inconclusive 0 (0%)',
+      'Only in A 0',
+      'Only in B 1',
+      'Zero baseline 0',
+    ])
+  })
+
+  it('disables what does not apply, saying why, and keeps it, in the URL too', async () => {
+    mockWorld(EXACT)
+    const settings = '&margin=10&confidence=95&hide_inconclusive=true&max_pvalue=0.05'
+    renderPage(`${COMPARED}${settings}`)
+    await comparison()
+
+    const disabled = (control: HTMLElement, reason: RegExp) => {
+      expect(control).toBeDisabled()
+      expect(control).toHaveAccessibleDescription(reason)
+    }
+    disabled(screen.getByRole('textbox', { name: 'Margin' }), /^Disabled: .* without a margin\./)
+    disabled(
+      screen.getByRole('button', { name: / Confidence$/ }),
+      /^Disabled: .* without confidence intervals\./,
+    )
+    const hide = screen.getByRole('checkbox', { name: 'Hide inconclusive' })
+    disabled(hide, /^Disabled: no test of a deterministic metric is inconclusive\.$/)
+    expect(hide).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Margin' })).toHaveValue('10')
+    // The P-value filter does not apply, and is not counted.
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent(/^Filters ▾$/)
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Filters/ }))
+    const filter = screen.getByRole('checkbox', { name: 'P-value at most' })
+    disabled(filter, /^Disabled: .* without p-values\./)
+    expect(filter).toBeChecked()
+    expect(query()).toMatchObject({
+      margin: ['10'],
+      confidence: ['95'],
+      hide_inconclusive: ['true'],
+      max_pvalue: ['0.05'],
+    })
+  })
+
+  it('says why the margin is disabled on hover, over text that is not a number too', async () => {
+    const codeSize = metric('code_size', { display_name: 'Code Size', deterministic: true })
+    mockWorld({ ...CLASSIFIED, suites: [{ ...SUITE, metrics: [...SUITE.metrics, codeSize] }] })
+    renderPage(COMPARED)
+    await comparison()
+    const margin = screen.getByRole('textbox', { name: 'Margin' })
+    await userEvent.setup().type(margin, 'abc')
+    expect(margin).toHaveAttribute('title', 'A number at least 0.')
+
+    await pickOption('Metric', 'Code Size')
+    await waitFor(() => expect(margin).toBeDisabled())
+    expect(margin).toHaveAttribute('title', expect.stringMatching(/^Disabled: .* without a margin\./))
+  })
+
+  it('counts a zero baseline as an infinite |Delta %|, unless nothing changed', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&min_delta_pct=50`)
+
+    expect((await listedTests()).sort()).toEqual(['appeared', 'gone', 'only'])
+  })
+
+  it("uses the CI when only one side's suite marks the metric deterministic", async () => {
+    // `other` declares libcxx's metric, but not as deterministic.
+    mockWorld(EXACT)
+    renderPage(COMPARED.replace('suite_b=libcxx', 'suite_b=other'))
+
+    const rows = await comparison()
+    const statuses = new Set(rows.slice(1).map((row) => row.split(' | ').at(-1)))
+    // With 1 run on side B, no test has an interval.
+    expect([...statuses].sort()).toEqual(['Inconclusive', 'N/A'])
+    expect(statusTitle('up')).toMatch(/^Only 1 run on side B/)
+    expect(screen.getByRole('textbox', { name: 'Margin' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: / Confidence$/ })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Hide inconclusive' })).toBeEnabled()
+  })
+
+  it('says only "unchanged" when the hide checkboxes leave no row', async () => {
+    mockWorld(EXACT)
+    renderPage(
+      `${COMPARED}&test_filter=^(same|zero)$&test_filter_regex=true` +
+        '&hide_unchanged=true&hide_inconclusive=true',
+    )
+    expect(await screen.findByText('Every matching test is unchanged.')).toBeInTheDocument()
   })
 })
 

@@ -245,6 +245,9 @@ class TestPresentationKeys:
             # Only a metric is charted on the Dashboard.
             ("commit_fields", "dashboard", False),
             ("machine_fields", "dashboard", False),
+            # Only a metric is compared exactly.
+            ("commit_fields", "deterministic", False),
+            ("machine_fields", "deterministic", False),
             # Only a commit or machine field has a column in the list of its entity.
             ("metrics", "listed", False),
         ],
@@ -352,27 +355,28 @@ class TestDisplayField:
         SuiteSchema.model_validate(schema(commit_fields=[entry]))
 
 
-class TestDashboard:
+@pytest.mark.parametrize("key", ["dashboard", "deterministic"])
+class TestNumericOnlyFlags:
+    """`dashboard` and `deterministic` are only valid on a numeric metric (D3)."""
+
     @pytest.mark.parametrize("attribute", ["real", "integer"])
-    def test_a_numeric_metric_can_be_shown(self, attribute: str) -> None:
+    def test_a_numeric_metric_can_set_it(self, key: str, attribute: str) -> None:
         parsed = SuiteSchema.model_validate(
-            schema(metrics=[{"name": "m", "type": attribute, "dashboard": True}])
+            schema(metrics=[{"name": "m", "type": attribute, key: True}])
         )
-        assert parsed.metrics[0].dashboard
+        assert getattr(parsed.metrics[0], key)
 
     @pytest.mark.parametrize("attribute", ["text", "datetime"])
-    def test_nothing_else_can_be(self, attribute: str) -> None:
-        # D3: a card charts a geomean, which only a numeric metric has.
-        entry = {"name": "m", "type": attribute, "dashboard": True}
-        with pytest.raises(ValidationError, match="dashboard"):
+    def test_nothing_else_can(self, key: str, attribute: str) -> None:
+        # A card charts a geomean, and an exact comparison compares quantities.
+        entry = {"name": "m", "type": attribute, key: True}
+        with pytest.raises(ValidationError, match=key):
             SuiteSchema.model_validate(schema(metrics=[entry]))
 
     @pytest.mark.parametrize("attribute", ["text", "datetime"])
-    def test_a_non_numeric_metric_may_still_say_it_is_not(self, attribute: str) -> None:
-        # The normalized form carries `dashboard: false` on every metric (D4).
-        SuiteSchema.model_validate(
-            schema(metrics=[{"name": "m", "type": attribute, "dashboard": False}])
-        )
+    def test_a_non_numeric_metric_may_still_say_it_does_not(self, key: str, attribute: str) -> None:
+        # The normalized form carries `false` on every metric (D4).
+        SuiteSchema.model_validate(schema(metrics=[{"name": "m", "type": attribute, key: False}]))
 
 
 # Templates the web UI checks against too, so that the two agree. Kept with the
@@ -494,6 +498,7 @@ class TestNormalization:
                 "unit_abbrev": None,
                 "bigger_is_better": False,
                 "dashboard": False,
+                "deterministic": False,
             }
         ]
 

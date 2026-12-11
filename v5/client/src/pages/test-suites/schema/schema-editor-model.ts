@@ -47,6 +47,7 @@ export interface DraftEntry {
   unit_abbrev: string
   bigger_is_better: boolean
   dashboard: boolean
+  deterministic: boolean
   searchable: boolean
   display: boolean
   listed: boolean
@@ -99,6 +100,7 @@ function draftEntry(entry: AnyEntry, original: AnyEntry | null): DraftEntry {
     unit_abbrev: entry.unit_abbrev ?? '',
     bigger_is_better: entry.bigger_is_better ?? false,
     dashboard: entry.dashboard ?? false,
+    deterministic: entry.deterministic ?? false,
     searchable: entry.searchable ?? false,
     display: entry.display ?? false,
     listed: entry.listed ?? false,

@@ -17,7 +17,13 @@ export const TYPES: readonly AttributeType[] = ['real', 'integer', 'text', 'date
 
 const TEXT_KEYS = ['display_name', 'unit', 'unit_abbrev'] as const
 type TextKey = (typeof TEXT_KEYS)[number]
-export type FlagKey = 'bigger_is_better' | 'dashboard' | 'searchable' | 'display' | 'listed'
+export type FlagKey =
+  | 'bigger_is_better'
+  | 'dashboard'
+  | 'deterministic'
+  | 'searchable'
+  | 'display'
+  | 'listed'
 export type PresentationKey = TextKey | FlagKey
 
 export function isTextKey(key: PresentationKey): key is TextKey {
@@ -32,6 +38,7 @@ const FLAG_TYPES: Partial<
   Record<FlagKey, { types: readonly AttributeType[]; kind: string; role: string }>
 > = {
   dashboard: { types: NUMERIC_TYPES, kind: 'numeric', role: 'on the Dashboard' },
+  deterministic: { types: NUMERIC_TYPES, kind: 'numeric', role: 'deterministic' },
   searchable: { types: ['text'], kind: 'text', role: 'searchable' },
   display: { types: ['text'], kind: 'text', role: 'the display field' },
 }
@@ -58,6 +65,7 @@ export const KEY_HEADERS: Record<PresentationKey, { header: string; label: strin
   unit_abbrev: { header: 'Abbrev', label: 'Unit abbreviation' },
   bigger_is_better: { header: 'Bigger is Better', label: 'Bigger is better' },
   dashboard: { header: 'Dashboard', label: 'On the Dashboard' },
+  deterministic: { header: 'Deterministic', label: 'Deterministic' },
   searchable: { header: 'Searchable', label: 'Searchable' },
   display: { header: 'Display', label: 'Display' },
   listed: { header: 'Listed', label: 'Listed' },
@@ -86,7 +94,7 @@ export const LIST_INFO: Record<ListName, ListInfo> = {
     heading: 'Metrics',
     label: 'Metrics',
     noun: 'metric',
-    keys: ['display_name', 'unit', 'unit_abbrev', 'bigger_is_better', 'dashboard'],
+    keys: ['display_name', 'unit', 'unit_abbrev', 'bigger_is_better', 'dashboard', 'deterministic'],
     type: 'real',
     reserved: ['machine_id', 'repetition', 'run_id', 'test_id'],
   },

@@ -55,8 +55,8 @@ function formatValue(value: number | null): string {
 }
 
 /**
- * Delta %, with its sign, to 2 decimal places. An infinite one, which only the bound of a
- * confidence interval can be, is `+∞%`.
+ * Delta %, with its sign, to 2 decimal places. An infinite one, from a zero baseline or the bound
+ * of a confidence interval, is `+∞%` or `-∞%`.
  */
 export function formatDeltaPct(value: number | null): string {
   if (value === null) return NA
@@ -81,14 +81,24 @@ export function formatInterval(interval: Interval): string {
 }
 
 /** A confidence interval, as its confidence level and its bounds: `90% CI is [-1.00%, +2.00%]`. */
-export function intervalIs(interval: Interval): string {
+function intervalIs(interval: Interval): string {
   return `${interval.confidence}% CI is ${formatBounds(interval)}`
 }
 
 /** Why a change has no confidence interval, in a few words: `only 1 run on side A`. */
-export function noIntervalReason(change: NoInterval): string {
+function noIntervalReason(change: NoInterval): string {
   if (change.kind === 'nonPositive') return "a run's value is 0 or negative"
   return `only 1 run on ${change.sides === 'both' ? 'each side' : `side ${change.sides}`}`
+}
+
+/**
+ * What a change is, in a few words: its confidence interval, why it has none, or that it was
+ * compared exactly.
+ */
+export function changeSummary(change: Change): string {
+  if (change.kind === 'interval') return intervalIs(change)
+  if (change.kind === 'exact') return 'compared exactly'
+  return noIntervalReason(change)
 }
 
 /** A ratio, to 4 decimal places. */
@@ -155,6 +165,7 @@ const NO_INTERVAL: Record<NoInterval['kind'], string> = {
  */
 export function describeStatus(status: Status, change: Change, margin: number): string | undefined {
   if (status === 'na') return undefined
+  if (change.kind === 'exact') return 'Compared exactly: the metric is deterministic'
   if (change.kind === 'interval') {
     return `${intervalIs(change)}: ${AGAINST_MARGIN[status]} the ${margin}% margin`
   }
@@ -220,10 +231,24 @@ export const OPTIONAL_KEYS = [
 
 export type OptionalKey = (typeof OPTIONAL_KEYS)[number]
 
-/** What the Columns menu says the optional columns are computed over (CP2 "Optional columns"). */
-export const STATISTICS_OVER =
-  'Samples to CV % are computed over all samples, without aggregation; ' +
-  "CI and P-value over the runs' values."
+/** The optional columns but for the CI and P-value, which an exact comparison has neither of. */
+const EXACT_KEYS = OPTIONAL_KEYS.filter((key) => key !== 'ci' && key !== 'pvalue')
+
+/** The optional columns offered for an `exact` comparison or not (CP2 "Optional columns"). */
+export function offeredKeys(exact: boolean): readonly OptionalKey[] {
+  return exact ? EXACT_KEYS : OPTIONAL_KEYS
+}
+
+/**
+ * What the Columns menu says the optional columns are computed over (CP2 "Optional columns"), for
+ * an `exact` comparison or not.
+ */
+export function statisticsOver(exact: boolean): string {
+  const samples = 'Samples to CV % are computed over all samples, without aggregation'
+  return exact
+    ? `${samples}. A deterministic metric has no CI or P-value.`
+    : `${samples}; CI and P-value over the runs' values.`
+}
 
 /** A statistic of each test, as a column, empty on the geomean row. */
 function statisticColumn(

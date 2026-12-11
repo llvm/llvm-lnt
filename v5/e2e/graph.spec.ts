@@ -95,6 +95,7 @@ test("lists the suites under their projects' headings, without the projects that
   await expect(optionGroup(page, 'libc++').getByRole('option')).toHaveText([
     'Microbenchmarks',
     'header-sizes',
+    'Code Size',
   ])
   await expect(optionGroup(page, 'LLVM').getByRole('option')).toHaveText(['nts'])
   await expect(optionGroup(page, 'swift')).toHaveCount(0)

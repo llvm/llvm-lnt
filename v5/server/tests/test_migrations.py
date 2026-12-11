@@ -190,6 +190,14 @@ class TestUpgrade:
         assert not set(metadata.tables) & set(inspect(empty_engine).get_table_names())
 
 
+def stamp(engine: Engine, revision: str) -> None:
+    """Record the database as being at `revision`, without applying or undoing anything."""
+    with engine.begin() as connection:
+        config = alembic_config()
+        config.attributes["connection"] = connection
+        command.stamp(config, revision)
+
+
 def store_schema_json(engine: Engine, rows: dict[str, str], version: int | None = None) -> None:
     """Store schema rows as they are, recorded at suite migration version `version`.
 
@@ -669,9 +677,9 @@ class TestSchemaRepository:
         upgrade_to_head(empty_engine)
 
         stored = stored_schema_json(empty_engine)["before"]
-        # With what 0009 and 0012 add after it, also unset.
+        # With what 0009, 0012 and 0013 add after it, also unset.
         assert stored == compact(
-            {**with_display_name(_BEFORE_DISPLAY_NAME), "default_branch": None}
+            with_deterministic({**with_display_name(_BEFORE_DISPLAY_NAME), "default_branch": None})
         )
         # What the server itself writes for that schema, if not in the same order (D5).
         assert json.loads(stored) == json.loads(
@@ -705,10 +713,7 @@ class TestSchemaRepository:
         stored = stored_schema_json(empty_engine)
 
         # Recorded as not applied, so that the revision runs again on what it wrote.
-        with empty_engine.begin() as connection:
-            config = alembic_config()
-            config.attributes["connection"] = connection
-            command.stamp(config, "0006")
+        stamp(empty_engine, "0006")
         upgrade_by_hand(empty_engine, "0007")
 
         assert stored_schema_json(empty_engine) == stored
@@ -881,10 +886,28 @@ def restrictions(engine: Engine) -> dict[str, Any]:
 
 
 def without_default_branch(**keys: Any) -> dict[str, Any]:
-    """A schema as a build before 0012 stores it: normalized, but without the default branch."""
-    document: dict[str, Any] = json.loads(normalized_json(SuiteSchema.model_validate(keys)))
+    """A schema as a build before 0012 stores it: normalized, but without the default branch, nor
+    the metrics' `deterministic`, which 0013 adds."""
+    document: dict[str, Any] = without_deterministic(**keys)
     del document["default_branch"]
     return document
+
+
+def without_deterministic(**keys: Any) -> dict[str, Any]:
+    """A schema as a build before 0013 stores it: normalized, but without the metrics'
+    `deterministic`."""
+    document: dict[str, Any] = json.loads(normalized_json(SuiteSchema.model_validate(keys)))
+    for metric in document["metrics"]:
+        del metric["deterministic"]
+    return document
+
+
+def with_deterministic(document: dict[str, Any]) -> dict[str, Any]:
+    """`document` as 0013 rewrites it: with each metric's `deterministic`, unset, at its end."""
+    return {
+        **document,
+        "metrics": [{**metric, "deterministic": False} for metric in document["metrics"]],
+    }
 
 
 def with_display_name(document: dict[str, Any]) -> dict[str, Any]:
@@ -1025,7 +1048,7 @@ class TestProjects:
             **untouched,
         }
         # What the server itself writes for that schema, if not in the same order (D5), but for the
-        # default branch, which 0012 adds.
+        # default branch and the metrics' `deterministic`, which 0012 and 0013 add.
         before = json.loads(stored["before"])
         assert before == without_default_branch(**before)
 
@@ -1308,7 +1331,30 @@ class TestOrder:
         assert names_in_order(at_0010)["llvm"] == ["zeta", "beta", "broken", "nts"]
 
 
-def suite_schemas_0011(engine: Engine) -> dict[tuple[str, str], str]:
+def store_suite_rows(engine: Engine, rows: dict[tuple[str, str], str]) -> None:
+    """Store `rows`, schemas by the names of their project and suite, creating the projects."""
+    with engine.begin() as connection:
+        for project in dict.fromkeys(project for project, _ in rows):
+            connection.execute(text("INSERT INTO project (name) VALUES (:name)"), {"name": project})
+        for (project, name), schema_json in rows.items():
+            connection.execute(
+                text(
+                    "INSERT INTO schema "
+                    "(project_id, name, namespace, schema_json, migration_version) "
+                    "SELECT id, :name, :namespace, :schema_json, :version "
+                    "FROM project WHERE name = :project"
+                ),
+                {
+                    "project": project,
+                    "name": name,
+                    "namespace": f"{project}_{name}",
+                    "schema_json": schema_json,
+                    "version": migrations.head(),
+                },
+            )
+
+
+def suite_schemas(engine: Engine) -> dict[tuple[str, str], str]:
     """Each suite's stored schema, keyed by the names of its project and of the suite."""
     with engine.connect() as connection:
         rows = connection.execute(
@@ -1339,31 +1385,14 @@ class TestSchemaDefaultBranch:
     @pytest.fixture
     def at_0011(self, empty_engine: Engine) -> Engine:
         upgrade_by_hand(empty_engine, "0011")
-        with empty_engine.begin() as connection:
-            connection.execute(text("INSERT INTO project (name) VALUES ('llvm'), ('libcxx')"))
-            for (project, name), schema_json in _BEFORE_DEFAULT_BRANCH.items():
-                connection.execute(
-                    text(
-                        "INSERT INTO schema "
-                        "(project_id, name, namespace, schema_json, migration_version) "
-                        "SELECT id, :name, :namespace, :schema_json, :version "
-                        "FROM project WHERE name = :project"
-                    ),
-                    {
-                        "project": project,
-                        "name": name,
-                        "namespace": f"{project}_{name}",
-                        "schema_json": schema_json,
-                        "version": migrations.head(),
-                    },
-                )
+        store_suite_rows(empty_engine, _BEFORE_DEFAULT_BRANCH)
         return empty_engine
 
     def test_adds_it_to_each_suite_and_nothing_else(self, at_0011: Engine) -> None:
         # To the head, so that what is stored is what the latest build writes.
         upgrade_to_head(at_0011)
 
-        stored = suite_schemas_0011(at_0011)
+        stored = suite_schemas(at_0011)
         for key in [("llvm", "benchmarks"), ("libcxx", "benchmarks")]:
             assert json.loads(stored[key]) == {
                 **json.loads(_BEFORE_DEFAULT_BRANCH[key]),
@@ -1380,16 +1409,13 @@ class TestSchemaDefaultBranch:
 
     def test_applying_it_again_changes_nothing(self, at_0011: Engine) -> None:
         upgrade_by_hand(at_0011, "0012")
-        stored = suite_schemas_0011(at_0011)
+        stored = suite_schemas(at_0011)
 
         # Recorded as not applied, so that the revision runs again on what it wrote.
-        with at_0011.begin() as connection:
-            config = alembic_config()
-            config.attributes["connection"] = connection
-            command.stamp(config, "0011")
+        stamp(at_0011, "0011")
         upgrade_by_hand(at_0011, "0012")
 
-        assert suite_schemas_0011(at_0011) == stored
+        assert suite_schemas(at_0011) == stored
         assert schema_version_of(at_0011) == 1
 
     def test_downgrading_removes_it_whatever_it_holds(self, at_0011: Engine) -> None:
@@ -1397,13 +1423,104 @@ class TestSchemaDefaultBranch:
 
         downgrade_by_hand(at_0011, "0011")
 
-        stored = suite_schemas_0011(at_0011)
+        stored = suite_schemas(at_0011)
         assert stored == {
             **_BEFORE_DEFAULT_BRANCH,
             ("libcxx", "already"): compact({"name": "already"}),
         }
         # Once on the way up, and once on the way down.
         assert schema_version_of(at_0011) == 2
+
+
+# Schemas stored before 0013, by project and suite: two suites of the same name, in different
+# projects, which only their identity tells apart, with a metric of each type, and rows that 0013
+# leaves alone.
+_BEFORE_DETERMINISTIC = {
+    ("llvm", "sizes"): compact(
+        without_deterministic(
+            name="sizes",
+            metrics=[
+                {"name": "code_size", "type": "integer"},
+                {"name": "compile_time", "type": "real", "dashboard": True},
+                {"name": "hash", "type": "text"},
+                {"name": "finished_at", "type": "datetime"},
+            ],
+        )
+    ),
+    ("libcxx", "sizes"): compact(
+        without_deterministic(name="sizes", metrics=[{"name": "text_size", "type": "integer"}])
+    ),
+    ("libcxx", "already"): compact(
+        {"name": "already", "metrics": [{"name": "m", "type": "real", "deterministic": True}]}
+    ),
+    ("libcxx", "no-metrics"): compact({"name": "no-metrics"}),
+    ("libcxx", "mixed"): compact({"name": "mixed", "metrics": ["x", {"name": "m"}]}),
+    ("libcxx", "broken"): "{",
+    ("libcxx", "not-an-object"): "[]",
+}
+
+
+class TestMetricDeterministic:
+    """0013 gives every stored metric `deterministic`, unset, to keep stored schemas normalized."""
+
+    @pytest.fixture
+    def at_0012(self, empty_engine: Engine) -> Engine:
+        upgrade_by_hand(empty_engine, "0012")
+        store_suite_rows(empty_engine, _BEFORE_DETERMINISTIC)
+        return empty_engine
+
+    def test_adds_it_to_each_metric_and_nothing_else(self, at_0012: Engine) -> None:
+        # To the head, so that what is stored is what the latest build writes.
+        upgrade_to_head(at_0012)
+
+        stored = suite_schemas(at_0012)
+        for key in [("llvm", "sizes"), ("libcxx", "sizes")]:
+            assert stored[key] == compact(
+                with_deterministic(json.loads(_BEFORE_DETERMINISTIC[key]))
+            )
+            # What the server itself writes for that schema, if not in the same order (D5).
+            assert json.loads(stored[key]) == json.loads(
+                normalized_json(SuiteSchema.model_validate_json(stored[key]))
+            )
+        # Entry by entry: a metric that is not an object is left as it is.
+        assert stored[("libcxx", "mixed")] == compact(
+            {"name": "mixed", "metrics": ["x", {"name": "m", "deterministic": False}]}
+        )
+        for key in [
+            ("libcxx", "already"),
+            ("libcxx", "no-metrics"),
+            ("libcxx", "broken"),
+            ("libcxx", "not-an-object"),
+        ]:
+            assert stored[key] == _BEFORE_DETERMINISTIC[key]
+        # D2: like any other change to a stored schema, however many rows it rewrites.
+        assert schema_version_of(at_0012) == 1
+
+    def test_applying_it_again_changes_nothing(self, at_0012: Engine) -> None:
+        upgrade_by_hand(at_0012, "0013")
+        stored = suite_schemas(at_0012)
+
+        # Recorded as not applied, so that the revision runs again on what it wrote.
+        stamp(at_0012, "0012")
+        upgrade_by_hand(at_0012, "0013")
+
+        assert suite_schemas(at_0012) == stored
+        assert schema_version_of(at_0012) == 1
+
+    def test_downgrading_removes_it_whatever_it_holds(self, at_0012: Engine) -> None:
+        upgrade_by_hand(at_0012, "0013")
+
+        downgrade_by_hand(at_0012, "0012")
+
+        stored = suite_schemas(at_0012)
+        assert stored == {
+            **_BEFORE_DETERMINISTIC,
+            ("libcxx", "already"): compact(
+                {"name": "already", "metrics": [{"name": "m", "type": "real"}]}
+            ),
+        }
+        # Once on the way up, and once on the way down.
+        assert schema_version_of(at_0012) == 2
 
 
 class TestConcurrentUpgrade:

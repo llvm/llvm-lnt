@@ -314,8 +314,8 @@ class Metric(Entry):
             "better, as for a time."
         ),
     )
-    # Last, so that the key global revision 0004 appends to stored metrics is where the server
-    # writes it too.
+    # In the order global revisions 0004 and 0013 appended them to stored metrics, so that the
+    # server writes them where those did.
     dashboard: bool = Field(
         default=False,
         description=(
@@ -323,15 +323,30 @@ class Metric(Entry):
             "`integer` metrics can be shown."
         ),
     )
+    deterministic: bool = Field(
+        default=False,
+        description=(
+            "Whether measuring a test again at the same commit, on the same machine, gives the "
+            "same value, as for a code size, so that the web UI compares its values exactly, "
+            "even from a single run. Only `real` and `integer` metrics can be deterministic."
+        ),
+    )
 
     @model_validator(mode="after")
-    def _dashboard_is_numeric_only(self) -> Self:
-        # D3: a card charts a geomean, which only a numeric metric has.
-        if self.dashboard and self.type not in NUMERIC_TYPES:
-            raise ValueError(
-                f"'{self.name}' is '{self.type.value}', and only a 'real' or 'integer' metric can "
-                f"be shown on the dashboard"
-            )
+    def _flags_are_numeric_only(self) -> Self:
+        # D3: a card charts a geomean, and an exact comparison compares quantities, which only a
+        # numeric metric has.
+        if self.type in NUMERIC_TYPES:
+            return self
+        for flag, what in [
+            (self.dashboard, "be shown on the dashboard"),
+            (self.deterministic, "be deterministic"),
+        ]:
+            if flag:
+                raise ValueError(
+                    f"'{self.name}' is '{self.type.value}', and only a 'real' or 'integer' metric "
+                    f"can {what}"
+                )
         return self
 
 

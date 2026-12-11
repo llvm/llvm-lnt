@@ -40,6 +40,7 @@ export const SUITE: Suite = {
       unit_abbrev: 's',
       bigger_is_better: false,
       dashboard: true,
+      deterministic: false,
     },
   ],
   machine_fields: [
@@ -100,6 +101,7 @@ export function metric(name: string, overrides: Partial<Metric> = {}): Metric {
     unit_abbrev: null,
     bigger_is_better: false,
     dashboard: false,
+    deterministic: false,
     ...overrides,
   }
 }

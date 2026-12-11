@@ -145,6 +145,7 @@ function ComparePage() {
             settings={settings}
             update={update}
             pValues={comparison.pValues}
+            exact={comparison.exact}
           />
         </div>
       </ControlsPanel>
@@ -203,7 +204,11 @@ function ComparePage() {
           <CompareTable
             {...table.view}
             menu={
-              <ColumnsMenu shown={settings.columns} onChange={(keys) => update({ columns: keys })} />
+              <ColumnsMenu
+                chosen={settings.columns}
+                exact={comparison.exact}
+                onChange={(keys) => update({ columns: keys })}
+              />
             }
             hovered={hovered}
             emphasis={emphasis}

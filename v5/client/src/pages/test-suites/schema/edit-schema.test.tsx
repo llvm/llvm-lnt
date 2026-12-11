@@ -768,7 +768,7 @@ describe('saving', () => {
       ...schema,
       metrics: schema.metrics.map((metric) =>
         metric.name === 'code_size'
-          ? { ...metric, display_name: 'Code size', dashboard: false }
+          ? { ...metric, display_name: 'Code size', dashboard: false, deterministic: true }
           : metric,
       ),
       machine_fields: [
@@ -783,6 +783,7 @@ describe('saving', () => {
 
     typeInto(screen.getByRole('textbox', { name: 'Display name of metric code_size' }), 'Code size')
     fireEvent.click(screen.getByRole('checkbox', { name: 'On the Dashboard of metric code_size' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Deterministic of metric code_size' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Listed of machine field hardware' }))
     fireEvent.click(screen.getByRole('button', { name: '+ Add machine field' }))
     typeInto(screen.getByRole('textbox', { name: 'Name of machine field 4' }), 'kernel')
@@ -793,7 +794,14 @@ describe('saving', () => {
       {
         body: {
           metrics: {
-            update: [{ name: 'code_size', display_name: 'Code size', dashboard: false }],
+            update: [
+              {
+                name: 'code_size',
+                display_name: 'Code size',
+                dashboard: false,
+                deterministic: true,
+              },
+            ],
           },
           machine_fields: {
             add: [
@@ -812,7 +820,7 @@ describe('saving', () => {
       },
     ])
     expect(rowsOf(await table('Metrics'))[1]).toBe(
-      'code_size | real | Code size | seconds (s) | No | No',
+      'code_size | real | Code size | seconds (s) | No | No | Yes',
     )
     expect(rowsOf(await table('Machine fields'))).toEqual([
       'hardware | text | Hardware | Yes | No',

@@ -9,11 +9,12 @@ import { mockClipboard } from '../../test/clipboard'
 import { fakeLayout } from '../../test/layout'
 import { resize } from '../../test/resize-observer'
 import { uuidOf } from '../../test/fixtures'
-import { STATISTICS_OVER } from './columns'
+import { statisticsOver } from './columns'
 import {
   CHANGES,
   CLASSIFIED,
   COMPARED,
+  EXACT,
   comparison,
   listedTests,
   mockWorld,
@@ -32,32 +33,54 @@ describe('the comparison table (CP2)', () => {
         '1': [
           ['a', 1],
           ['b', 2],
-          ['c', 0],
+          ['up', 0],
+          ['down', 0],
+          ['zero', 0],
+          ['only', 3],
         ],
         '2': [['a', 1]],
         '3': [
           ['a', 2],
           ['b', 1],
-          ['c', 1],
+          ['up', 1],
+          ['down', -1],
+          ['zero', 0],
         ],
       },
     })
     renderPage(COMPARED)
 
-    expect((await comparison()).map((row) => row.split(' | ')[0])).toEqual([
+    // A zero baseline's Delta % is infinite, or 0 if nothing changed (CP2).
+    const rows = await comparison()
+    expect(rows.map((row) => row.split(' | ')[0])).toEqual([
       'Geomean',
+      'up',
       'a',
+      'zero',
       'b',
-      'c',
+      'down',
+      'only',
+    ])
+    expect(rows.map((row) => row.split(' | ')[4])).toEqual([
+      '0.00%',
+      '+∞%',
+      '+100.00%',
+      '0.00%',
+      '-50.00%',
+      '-∞%',
+      'N/A',
     ])
     await userEvent.setup().click(screen.getByRole('button', { name: /^Test/ }))
     expect(query().sort).toEqual(['test'])
     await userEvent.setup().click(screen.getByRole('button', { name: /^Delta %/ }))
     expect((await comparison()).map((row) => row.split(' | ')[0])).toEqual([
       'Geomean',
+      'down',
       'b',
+      'zero',
       'a',
-      'c',
+      'up',
+      'only',
     ])
     expect(query().sort).toEqual(['delta_pct'])
   })
@@ -321,9 +344,33 @@ describe('optional columns (CP2)', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
     expect(
       within(screen.getByRole('menu')).getByRole('group', {
-        name: STATISTICS_OVER,
+        name: statisticsOver(false),
       }),
     ).toBeInTheDocument()
+  })
+
+  it('offers neither the CI nor the P-value for a deterministic metric, keeping them chosen', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&columns=ci&columns=pvalue&sort=-ci`)
+    await comparison()
+
+    const headers = headersOf(await table('Comparison'))
+    expect(headers.filter((header) => /CI|P-value/.test(header))).toEqual([])
+    // Sorted by a column not shown, the table goes back to its default sort (CP7).
+    await waitFor(() => expect(query().sort).toBeUndefined())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Columns' }))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('group', { name: statisticsOver(true) })).toBeInTheDocument()
+    expect(
+      within(menu)
+        .getAllByRole('menuitemcheckbox')
+        .map((item) => item.textContent),
+    ).toEqual(['Samples', 'Mean', 'Median', 'Min', 'Max', 'Std dev', 'CV %'])
+
+    await user.click(within(menu).getByRole('menuitemcheckbox', { name: 'Mean' }))
+
+    await waitFor(() => expect(query().columns).toEqual(['mean', 'ci', 'pvalue']))
   })
 
   it("shows each side's statistics, empty on the geomean and N/A without samples", async () => {
@@ -505,6 +552,31 @@ describe('Copy as CSV (CP2)', () => {
       'a,100,100.5,0.5,0.5,1.005,Inconclusive',
       'c,,5,,,,',
     ])
+  })
+  it("writes a zero baseline's infinite Delta % as Infinity, and its 0 as 0", async () => {
+    const writeText = mockClipboard()
+    mockWorld({
+      samples: {
+        '1': [
+          ['up', 0],
+          ['down', 0],
+          ['zero', 0],
+        ],
+        '3': [
+          ['up', 1],
+          ['down', -1],
+          ['zero', 0],
+        ],
+      },
+    })
+    renderPage(COMPARED)
+    await comparison()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy as CSV' }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const [, , ...lines] = writeText.mock.calls[0][0].split('\r\n')
+    expect(lines).toEqual(['up,0,1,1,Infinity,,', 'zero,0,0,0,0,,', 'down,0,-1,-1,-Infinity,,'])
   })
 })
 

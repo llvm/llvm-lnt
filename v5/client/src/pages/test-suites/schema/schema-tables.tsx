@@ -48,6 +48,11 @@ const METRIC_COLUMNS: Column<Metric>[] = [
     header: KEY_HEADERS.dashboard.header,
     cell: (metric) => yesNo(metric.dashboard),
   },
+  {
+    id: 'deterministic',
+    header: KEY_HEADERS.deterministic.header,
+    cell: (metric) => yesNo(metric.deterministic),
+  },
 ]
 
 const SEARCHABLE_COLUMN: Column<CommitField | MachineField> = {

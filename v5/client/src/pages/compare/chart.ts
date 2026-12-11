@@ -8,7 +8,7 @@ import type { Dash, Layout, PlotData } from 'plotly.js'
 import { markerOf, MAX_DISPLAYED_MARKERS, traceMode } from '../../chart-markers'
 import { noDataAnnotations } from '../../components/plot-annotations'
 import { compareStrings, escapeHtml, formatNumber } from '../../format'
-import { formatDeltaPct, formatRatio, intervalIs, noIntervalReason } from './columns'
+import { changeSummary, formatDeltaPct, formatRatio } from './columns'
 import { LABELS, type ComparisonRow, type Status, type Values } from './comparison'
 
 /** A test to plot: a compared row of the main comparison, or of a shadow's (CP8). */
@@ -95,10 +95,12 @@ export function shadowLook(index: number) {
   }
 }
 
-/** A main bar's status, with its confidence interval or why it has none, as a line of a tooltip. */
+/**
+ * A main bar's status, with its confidence interval or why it has none, or that it was compared
+ * exactly, as a line of a tooltip.
+ */
 function statusLine({ status, change }: ComparisonRow): string {
-  const why = change.kind === 'interval' ? intervalIs(change) : noIntervalReason(change)
-  return escapeHtml(`Status: ${LABELS[status]}, ${why}`)
+  return escapeHtml(`Status: ${LABELS[status]}, ${changeSummary(change)}`)
 }
 
 /**
