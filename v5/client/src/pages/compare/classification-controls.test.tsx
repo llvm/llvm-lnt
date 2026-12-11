@@ -567,6 +567,21 @@ describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
     expect((await listedTests()).sort()).toEqual(['appeared', 'gone', 'only'])
   })
 
+  it("uses the CI when only one side's suite marks the metric deterministic", async () => {
+    // `other` declares libcxx's metric, but not as deterministic.
+    mockWorld(EXACT)
+    renderPage(COMPARED.replace('suite_b=libcxx', 'suite_b=other'))
+
+    const rows = await comparison()
+    const statuses = new Set(rows.slice(1).map((row) => row.split(' | ').at(-1)))
+    // With 1 run on side B, no test has an interval.
+    expect([...statuses].sort()).toEqual(['Inconclusive', 'N/A'])
+    expect(statusTitle('up')).toMatch(/^Only 1 run on side B/)
+    expect(screen.getByRole('textbox', { name: 'Margin' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: / Confidence$/ })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Hide inconclusive' })).toBeEnabled()
+  })
+
   it('says only "unchanged" when the hide checkboxes leave no row', async () => {
     mockWorld(EXACT)
     renderPage(

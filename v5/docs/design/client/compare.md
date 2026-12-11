@@ -96,10 +96,9 @@ Global controls, shared by both sides:
   chart. Only numeric metrics (see D3) are offered, since Delta, Ratio and the
   geomean are undefined for `text` and `datetime`. When the two sides select
   different suites, a metric is offered only if both suites declare it, with
-  the same `bigger_is_better`, the same `deterministic` (see D4) and the same
-  `unit` (an unset unit matching only an unset one). These metrics are listed
-  in side A's schema order (see AR6). While only one side has a suite, that
-  suite's metrics are offered. The
+  the same `bigger_is_better` and the same `unit` (an unset unit matching only
+  an unset one). These metrics are listed in side A's schema order (see AR6).
+  While only one side has a suite, that suite's metrics are offered. The
   dropdown shows "-- Select metric --" until a metric is selected, and again if
   a side's suite changes so that the selected metric is no longer offered. It
   is disabled until a suite is selected. When the selected suites offer no
@@ -131,9 +130,9 @@ Global controls, shared by both sides:
   - **P-value at most** (0.05 by default, between 0 and 1): the test's p-value
     (see CP2 "Computation Reference") is at most the value. A test without a
     p-value fails it. While a side has fewer than 2 selected runs, or the
-    metric is deterministic (see CP2 "Exact comparison"), no test can have
-    one: the filter's checkbox and value are then disabled, saying why on hover
-    and to assistive technology, and the filter does not apply. It keeps its
+    comparison is exact (see CP2 "Exact comparison"), no test can have one:
+    the filter's checkbox and value are then disabled, saying why on hover and
+    to assistive technology, and the filter does not apply. It keeps its
     setting, in the URL too.
   - **Absolute at least** (0 by default, at least 0): max(|Value A|,
     |Value B|), in the metric's unit, is at least the value. For measurements
@@ -143,10 +142,9 @@ Global controls, shared by both sides:
   status is N/A passes every filter. The filters never change a test's status:
   they only narrow the tests looked at (see CP2 "Rows" and CP4).
 
-While the selected metric is deterministic (see D4), its tests are compared
-exactly (see CP2 "Exact comparison"): Margin, Confidence and "Hide
-inconclusive" do not apply. They are disabled, saying why on hover and to
-assistive technology, and keep their settings, in the URL too.
+While the comparison is exact (see CP2 "Exact comparison"), Margin,
+Confidence and "Hide inconclusive" do not apply. They are disabled, saying why
+on hover and to assistive technology, and keep their settings, in the URL too.
 
 The labels of the margin, the confidence and each filter have a help tooltip
 saying what they do. The margin and the filters' values are typed. A value is
@@ -216,9 +214,9 @@ all use these rows.
   the 5% margin` (`over` for improved and regressed, `under` for unchanged);
   or why there is none: `Only 1 run on side A: a CI needs at least 2 runs on
   each side` (or side B, or each side), or that a run's value is 0 or negative,
-  which it says when both apply. For a deterministic metric, it says instead
-  that the comparison is exact: `Compared exactly: the metric is
-  deterministic`. The geomean summary row's status has no tooltip.
+  which it says when both apply. In an exact comparison, it says so instead:
+  `Compared exactly: the metric is deterministic`. The geomean summary row's
+  status has no tooltip.
 - **Sample count tooltips**: Value A and Value B have a tooltip saying how many
   samples and runs the value was computed from, e.g. "6 samples across 2
   runs". Delta, Delta % and Ratio show both sides: "A:
@@ -262,8 +260,8 @@ all use these rows.
   the test (see Computation Reference), from all its selected runs together,
   before any aggregation: the sample and run aggregation settings do not affect
   them. The CI and the p-value come from the runs' values (see Computation
-  Reference). A line above the Columns menu's items says so. A deterministic
-  metric has neither (see "Exact comparison"): the menu then leaves them out,
+  Reference). A line above the Columns menu's items says so. An exact
+  comparison has neither (see "Exact comparison"): the menu then leaves them out,
   and its line says so instead, and the table does not show them, even while
   `columns` holds them (see CP7). A CI is shown as its estimate followed by its
   bounds in brackets, each a percentage change shown as Delta % is, as in
@@ -325,8 +323,8 @@ Notes:
 
 **N/A.** When a side has no value for a test, Delta, Delta %, Ratio and Status
 are N/A. When `vA = 0` (a zero baseline), Delta and Delta % are computed, but
-Ratio and, unless the metric is deterministic (see "Exact comparison"), Status
-are N/A.
+Ratio and, unless the comparison is exact (see "Exact comparison"), Status are
+N/A.
 
 **Confidence interval of the change.** The run is the independent unit: each
 side contributes its runs' values of the test (see "Aggregation pipeline"),
@@ -349,8 +347,8 @@ When `se = 0`, neither side varies: the interval is the estimate alone, and the
 p-value is 0 when `d` is not 0, and 1 when it is. A p-value below `1 - c`
 means that the interval at `c` does not hold 1.
 
-**Status classification** (for tests whose status is not N/A, of a metric that
-is not deterministic). The margin `m`, as a fraction, gives the band
+**Status classification** (for tests whose status is not N/A, unless the
+comparison is exact). The margin `m`, as a fraction, gives the band
 `[1 / (1 + m), 1 + m]` of ratios, symmetric in log space, edges included:
 
 | Status       | Rule |
@@ -365,9 +363,11 @@ regressed when its interval does not hold 1, and unchanged only when neither
 side varies and the two are equal.
 
 **Exact comparison.** A single run measures a deterministic metric (see D4)
-fully, so its tests are compared exactly rather than from a confidence
-interval, whatever the number of runs. A test's change has neither an interval
-nor a p-value, and its status comes from the sign of its Delta, with
+fully, so when the suites of both sides mark the metric `deterministic`, its
+tests are compared exactly rather than from a confidence interval, whatever the
+number of runs. Otherwise, as when only one side's suite marks it, confidence
+intervals apply as above. A test's change has neither an interval nor a
+p-value, and its status comes from the sign of its Delta, with
 `bigger_is_better`:
 
 | Status       | Rule |
@@ -398,9 +398,9 @@ over the same N tests, the geometric mean of the ratios equals
 `Geomean B / Geomean A`.
 
 The row has no interval: its Status classifies its Ratio as an interval of a
-single point would be, so that it is never `inconclusive`. For a deterministic
-metric, its Status comes from the sign of its Delta instead, as a test's does
-(see "Exact comparison"). When N is 0, the row shows N/A throughout.
+single point would be, so that it is never `inconclusive`. In an exact
+comparison, its Status comes from the sign of its Delta instead, as a test's
+does (see "Exact comparison"). When N is 0, the row shows N/A throughout.
 
 **Chart Y-axis.** The chart plots `log2(Ratio)` = `log2(vB / vA)`. The log2
 scale makes equal multiplicative changes symmetric: a 2x speedup (ratio = 0.5)
@@ -431,8 +431,8 @@ plotted are left out (see Computation Reference).
 
 Interactivity:
 - **Hover**: tooltip showing test name, exact ratio, the values of both sides,
-  Delta %, the status with its confidence interval or why it has none, or, for
-  a deterministic metric, that it was compared exactly, and a last line saying
+  Delta %, the status with its confidence interval or why it has none, or, in
+  an exact comparison, that it was compared exactly, and a last line saying
   that clicking the bar shows its details. It also highlights the bar's table
   row (see CP5).
 - **Details**: clicking a bar opens a popover beside it, which behaves as a

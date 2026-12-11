@@ -9,7 +9,7 @@
  * 3. `sideValues`: a side's value of each test, from its runs' values, with the run aggregation.
  * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides' runs'
  *    values, with its confidence interval at the confidence chosen (see `changeOf`), unless the
- *    metric is deterministic: its tests are then compared exactly.
+ *    comparison is exact (CP2 "Exact comparison").
  * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen, or
  *    from the sign of Delta for a test compared exactly.
  */
@@ -232,8 +232,8 @@ export interface Interval {
 }
 
 /**
- * The change of a test of a deterministic metric, which is compared exactly, from the sign of its
- * Delta, rather than from a confidence interval (CP2 "Exact comparison").
+ * The change of a test compared exactly (CP2 "Exact comparison"): from the sign of its Delta,
+ * rather than from a confidence interval.
  */
 export interface Exact {
   kind: 'exact'
@@ -341,19 +341,19 @@ export function sideValues(perRun: RunValues, runAgg: Aggregation): Map<string, 
 
 /**
  * The change of each test, at `confidence`, a percentage, from its runs' values on each side, or,
- * for a `deterministic` metric, that it is compared exactly.
+ * in an `exact` comparison, that it is compared exactly.
  */
 export function changes(
   tests: readonly ComparedTest[],
   a: RunValues,
   b: RunValues,
   confidence: number,
-  deterministic: boolean,
+  exact: boolean,
 ): Map<string, Change> {
   return new Map(
     tests.map(({ test }) => [
       test,
-      deterministic ? EXACT : changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence),
+      exact ? EXACT : changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence),
     ]),
   )
 }
@@ -520,13 +520,13 @@ function geomean(values: readonly number[]): number {
 /**
  * The geomean summary row of `rows`, the compared rows (CP2): over those where both sides have a
  * value and neither is 0. Its status is that of its Ratio, a point, against the margin, as
- * `options` hold them, or, for a `deterministic` metric, that of the sign of its Delta. With no
+ * `options` hold them, or, in an `exact` comparison, that of the sign of its Delta. With no
  * such row, every value is null and the status N/A.
  */
 export function geomeanRow(
   rows: readonly Values[],
   options: RowOptions,
-  deterministic: boolean,
+  exact: boolean,
 ): Values {
   const pairs: [number, number][] = []
   for (const { a, b } of rows) {
@@ -539,7 +539,7 @@ export function geomeanRow(
   const derived = derive(a, b)
   const log = Math.log(derived.ratio!)
   // Changes that cancel out may leave a Delta that only rounding makes other than 0.
-  const status = deterministic
+  const status = exact
     ? statusOfDelta(derived.delta!, options.biggerIsBetter)
     : statusOfBounds({ low: log, high: log }, options)
   return { a, b, ...derived, status }

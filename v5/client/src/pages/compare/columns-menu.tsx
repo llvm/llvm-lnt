@@ -21,8 +21,8 @@ import styles from './compare.module.css'
 interface Props {
   /** The optional columns chosen, those the metric does not offer included. */
   chosen: readonly OptionalKey[]
-  /** Whether the metric is deterministic, which offers neither the CI nor the P-value. */
-  deterministic: boolean
+  /** Whether the comparison is exact, which offers neither the CI nor the P-value. */
+  exact: boolean
   onChange(chosen: OptionalKey[]): void
 }
 
@@ -32,8 +32,8 @@ interface Props {
  * stays open while they are checked and unchecked. The columns chosen that the metric does not
  * offer stay chosen (CP7).
  */
-export function ColumnsMenu({ chosen, deterministic, onChange }: Props) {
-  const offered = offeredKeys(deterministic)
+export function ColumnsMenu({ chosen, exact, onChange }: Props) {
+  const offered = offeredKeys(exact)
   return (
     <MenuTrigger>
       <Button>
@@ -56,7 +56,7 @@ export function ColumnsMenu({ chosen, deterministic, onChange }: Props) {
           }
         >
           <MenuSection>
-            <Header className={styles.menuNote}>{statisticsOver(deterministic)}</Header>
+            <Header className={styles.menuNote}>{statisticsOver(exact)}</Header>
             {offered.map((key) => (
               <MenuItem key={key} id={key} textValue={optionalLabel(key)} className={shared.option}>
                 {({ isSelected }) => (

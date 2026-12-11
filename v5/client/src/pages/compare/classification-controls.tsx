@@ -79,7 +79,7 @@ const CONFIDENCE_HELP =
 /** Why the P-value filter is disabled while a side has fewer than 2 selected runs (CP1). */
 const NO_P_VALUES = 'Disabled: a p-value needs at least 2 selected runs on each side.'
 
-/** Why each control that does not apply to a deterministic metric is disabled (CP1). */
+/** Why each control that does not apply to an exact comparison is disabled (CP1). */
 const EXACT = 'Disabled: a deterministic metric is compared exactly'
 const EXACT_REASONS = {
   margin: `${EXACT}, without a margin.`,
@@ -103,15 +103,15 @@ interface Props {
   settings: Classification
   update(changes: Partial<Classification>): void
   /**
-   * Whether both sides have the 2 selected runs a p-value needs, and the metric is not
-   * deterministic, without which the P-value filter is disabled.
+   * Whether both sides have the 2 selected runs a p-value needs, and the comparison is not exact,
+   * without which the P-value filter is disabled.
    */
   pValues: boolean
   /**
-   * Whether the metric is deterministic, which disables the margin, the confidence, "Hide
-   * inconclusive" and the P-value filter, keeping their settings.
+   * Whether the comparison is exact (CP2 "Exact comparison"), which disables the margin, the
+   * confidence, "Hide inconclusive" and the P-value filter, keeping their settings.
    */
-  deterministic: boolean
+  exact: boolean
 }
 
 /**
@@ -119,20 +119,20 @@ interface Props {
  * "Hide unchanged" and "Hide inconclusive", and the "Filters" button, which opens the filters in a
  * panel below it, each enabled with its checkbox, and its value typed.
  */
-export function ClassificationControls({ settings, update, pValues, deterministic }: Props) {
+export function ClassificationControls({ settings, update, pValues, exact }: Props) {
   // The value of each filter as the panel last closed, which a disabled filter opens on again: the
   // URL holds only those of the enabled filters.
   const kept = useRef<KeptValues>({})
   const filters = filterSettings(settings)
   const applied = appliedFilters(filters, pValues)
   const applying = FILTERS.filter((filter) => applied[filter.key] !== null).length
-  const exact = (reason: string) => (deterministic ? reason : undefined)
-  const pValueReason = exact(EXACT_REASONS.pValue) ?? (pValues ? undefined : NO_P_VALUES)
+  const ifExact = (reason: string) => (exact ? reason : undefined)
+  const pValueReason = ifExact(EXACT_REASONS.pValue) ?? (pValues ? undefined : NO_P_VALUES)
   return (
     <div className={styles.classification}>
       <MarginInput
         value={settings.margin}
-        reason={exact(EXACT_REASONS.margin)}
+        reason={ifExact(EXACT_REASONS.margin)}
         onChange={(margin) => update({ margin })}
       />
       <Select
@@ -140,8 +140,8 @@ export function ClassificationControls({ settings, update, pValues, deterministi
         help={CONFIDENCE_HELP}
         options={CONFIDENCE_OPTIONS}
         value={settings.confidence}
-        isDisabled={deterministic}
-        title={exact(EXACT_REASONS.confidence)}
+        isDisabled={exact}
+        title={ifExact(EXACT_REASONS.confidence)}
         onChange={(confidence) => update({ confidence })}
       />
       <label className={styles.checkbox}>
@@ -154,7 +154,7 @@ export function ClassificationControls({ settings, update, pValues, deterministi
       </label>
       <HideInconclusive
         checked={settings.hide_inconclusive}
-        reason={exact(EXACT_REASONS.inconclusive)}
+        reason={ifExact(EXACT_REASONS.inconclusive)}
         onChange={(checked) => update({ hide_inconclusive: checked })}
       />
       <DialogTrigger>

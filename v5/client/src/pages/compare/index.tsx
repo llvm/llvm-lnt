@@ -145,7 +145,7 @@ function ComparePage() {
             settings={settings}
             update={update}
             pValues={comparison.pValues}
-            deterministic={comparison.deterministic}
+            exact={comparison.exact}
           />
         </div>
       </ControlsPanel>
@@ -206,7 +206,7 @@ function ComparePage() {
             menu={
               <ColumnsMenu
                 chosen={settings.columns}
-                deterministic={comparison.deterministic}
+                exact={comparison.exact}
                 onChange={(keys) => update({ columns: keys })}
               />
             }

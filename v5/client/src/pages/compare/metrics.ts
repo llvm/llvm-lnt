@@ -10,8 +10,8 @@ import type { Side } from './use-side'
 
 /**
  * The metrics compared between `a` and `b` (CP1): those of the one suite given, or, with two,
- * those both declare alike, numeric, with the same `bigger_is_better`, `deterministic` and
- * `unit`. Labelled as the first suite labels them.
+ * those both declare alike, numeric, with the same `bigger_is_better` and `unit`. Labelled as the
+ * first suite labels them.
  */
 export function offeredMetrics(a: Suite | undefined, b: Suite | undefined): Metric[] {
   const [first, second] = a === undefined ? [b, undefined] : [a, b]
@@ -24,9 +24,22 @@ export function offeredMetrics(a: Suite | undefined, b: Suite | undefined): Metr
             other.name === entry.name &&
             isNumeric(other) &&
             other.bigger_is_better === entry.bigger_is_better &&
-            other.deterministic === entry.deterministic &&
             other.unit === entry.unit,
         )),
+  )
+}
+
+/**
+ * Whether the tests of the metric named `metric` are compared exactly (CP2 "Exact comparison"):
+ * whether the suites of both `a` and `b` mark it `deterministic`.
+ */
+export function comparedExactly(
+  metric: string | undefined,
+  a: Suite | undefined,
+  b: Suite | undefined,
+): boolean {
+  return [a, b].every((suite) =>
+    suite?.metrics.some((entry) => entry.name === metric && entry.deterministic),
   )
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Suite, SuiteSchema } from '../../api/suites'
 import { BARE_SUITE, metric } from '../../test/fixtures'
-import { offeredMetrics } from './metrics'
+import { comparedExactly, offeredMetrics } from './metrics'
 
 const suite = (name: string, metrics: SuiteSchema['metrics']): Suite => ({
   ...BARE_SUITE,
@@ -46,11 +46,10 @@ describe('offeredMetrics', () => {
     expect(offeredMetrics(b, a)).toEqual([b.metrics[0], b.metrics[1]])
   })
 
-  it('offers a metric only if both suites agree on whether it is deterministic', () => {
+  it('offers a metric whether or not both suites mark it deterministic', () => {
     const a = suite('a', [metric('size', { deterministic: true }), metric('time')])
     const b = suite('b', [metric('size'), metric('time')])
-    expect(names(a, b)).toEqual(['time'])
-    expect(names(a, a)).toEqual(['size', 'time'])
+    expect(names(a, b)).toEqual(['size', 'time'])
   })
 
   it('offers no metric the second suite declares as non-numeric', () => {
@@ -63,5 +62,22 @@ describe('offeredMetrics', () => {
     const a = suite('a', [metric('time')])
     const b = suite('b', [metric('time', { unit: 'seconds' })])
     expect(names(a, b)).toEqual([])
+  })
+})
+
+describe('comparedExactly', () => {
+  const exact = suite('exact', [metric('size', { deterministic: true }), metric('time')])
+  const varying = suite('varying', [metric('size'), metric('time')])
+
+  it('compares exactly a metric that both suites mark deterministic', () => {
+    expect(comparedExactly('size', exact, exact)).toBe(true)
+    expect(comparedExactly('time', exact, exact)).toBe(false)
+    expect(comparedExactly(undefined, exact, exact)).toBe(false)
+    expect(comparedExactly('size', exact, undefined)).toBe(false)
+  })
+
+  it('compares from intervals a metric that only one side marks deterministic', () => {
+    expect(comparedExactly('size', exact, varying)).toBe(false)
+    expect(comparedExactly('size', varying, exact)).toBe(false)
   })
 })

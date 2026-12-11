@@ -231,21 +231,21 @@ export const OPTIONAL_KEYS = [
 
 export type OptionalKey = (typeof OPTIONAL_KEYS)[number]
 
-/** The optional columns but for the CI and P-value, which a deterministic metric has neither of. */
+/** The optional columns but for the CI and P-value, which an exact comparison has neither of. */
 const EXACT_KEYS = OPTIONAL_KEYS.filter((key) => key !== 'ci' && key !== 'pvalue')
 
-/** The optional columns offered for a `deterministic` metric or not (CP2 "Optional columns"). */
-export function offeredKeys(deterministic: boolean): readonly OptionalKey[] {
-  return deterministic ? EXACT_KEYS : OPTIONAL_KEYS
+/** The optional columns offered for an `exact` comparison or not (CP2 "Optional columns"). */
+export function offeredKeys(exact: boolean): readonly OptionalKey[] {
+  return exact ? EXACT_KEYS : OPTIONAL_KEYS
 }
 
 /**
- * What the Columns menu says the optional columns are computed over (CP2 "Optional columns"), for a
- * `deterministic` metric or not.
+ * What the Columns menu says the optional columns are computed over (CP2 "Optional columns"), for
+ * an `exact` comparison or not.
  */
-export function statisticsOver(deterministic: boolean): string {
+export function statisticsOver(exact: boolean): string {
   const samples = 'Samples to CV % are computed over all samples, without aggregation'
-  return deterministic
+  return exact
     ? `${samples}. A deterministic metric has no CI or P-value.`
     : `${samples}; CI and P-value over the runs' values.`
 }

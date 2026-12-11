@@ -289,9 +289,9 @@ Notes:
   series and everywhere else.
 - `deterministic: true` on a metric is a hint for the UI: measuring a test
   again on the same machine at the same commit gives the same value, as for a
-  code size, so a single run measures it. The Compare page then compares it
-  exactly (see CP2). It is only valid on a numeric metric (see D3), and is
-  purely a UI concern, like `dashboard`.
+  code size, so a single run measures it. The Compare page can then compare it
+  exactly (see CP2 "Exact comparison"). It is only valid on a numeric metric
+  (see D3), and is purely a UI concern, like `dashboard`.
 - `listed: true` on a commit or machine field is a hint for the UI: the Commits
   and Machines tabs of the Projects page show a column for each field that
   sets it (see TS3, TS4). Like `display`, it is purely a UI concern: the API
