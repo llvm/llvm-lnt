@@ -379,8 +379,10 @@ describe('compareRows', () => {
     expect(row(null, 5).b).toBe(5)
   })
 
-  it('computes Delta only, with a zero baseline', () => {
-    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: null, ratio: null, status: 'na' })
+  it('makes Delta % infinite from a zero baseline, or 0 if both are 0, but no Ratio', () => {
+    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: Infinity, ratio: null, status: 'na' })
+    expect(row(0, -5)).toMatchObject({ delta: -5, deltaPct: -Infinity, ratio: null, status: 'na' })
+    expect(row(0, 0)).toMatchObject({ delta: 0, deltaPct: 0, ratio: null, status: 'na' })
   })
 
   it('keeps the change of a test that cannot be compared, for its columns', () => {
@@ -403,10 +405,10 @@ describe('compareRows', () => {
     expect(exact(-4, -3, true)).toBe('improved')
   })
 
-  it('classifies a test compared exactly from a zero baseline, which leaves Delta % N/A', () => {
+  it('classifies a test compared exactly from a zero baseline, which leaves Ratio N/A', () => {
     expect(row(0, 5, { change: EXACT })).toMatchObject({
       delta: 5,
-      deltaPct: null,
+      deltaPct: Infinity,
       ratio: null,
       status: 'regressed',
     })
@@ -456,7 +458,7 @@ describe('passesFilters', () => {
     expect(passes({ deltaPct: 5, abs: 200 }, 100, 110)).toBe(false)
   })
 
-  it('counts a zero baseline as an infinite |Delta %|, unless nothing changed', () => {
+  it("passes a zero baseline's infinite |Delta %| at any threshold, and its 0 as any 0", () => {
     const exact = { change: EXACT }
     expect(passes({ deltaPct: 1000 }, 0, 5, exact)).toBe(true)
     expect(passes({ deltaPct: 1000 }, 0, -5, exact)).toBe(true)

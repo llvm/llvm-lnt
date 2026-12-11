@@ -340,12 +340,13 @@ export function comparedRow(
 ) {
   const statistics = { ...statisticsOf([]), runs: 0 }
   const ratio = a !== null && b !== null && a !== 0 ? b / a : null
+  const delta = a !== null && b !== null ? b - a : null
   return {
     test,
     a,
     b,
-    delta: a !== null && b !== null ? b - a : null,
-    deltaPct: ratio === null ? null : ((b! - a!) / Math.abs(a!)) * 100,
+    delta,
+    deltaPct: delta === null ? null : delta === 0 ? 0 : (delta / Math.abs(a!)) * 100,
     ratio,
     status,
     change,

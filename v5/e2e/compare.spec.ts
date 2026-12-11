@@ -148,12 +148,14 @@ test('compares a deterministic metric exactly, with a run on each side (CP1, CP2
 
   const comparison = table(page, 'Comparison')
   await expect(rows(comparison).first()).toContainText('Geomean')
-  // Status is the column after the checkboxes and the six others.
-  const statuses = async () => {
+  // Each test's cell in the column at `index`: Delta % is the fifth after the checkboxes, and
+  // Status the seventh.
+  const byTest = async (index: number) => {
     const tests = await column(comparison, 1)
-    const shown = await column(comparison, 7)
+    const shown = await column(comparison, index)
     return Object.fromEntries(tests.map((name, i) => [name, shown[i]]))
   }
+  const statuses = () => byTest(7)
   expect(await statuses()).toEqual({
     Geomean: 'Regressed',
     'std::vector<int>::push_back': 'Unchanged',
@@ -167,6 +169,11 @@ test('compares a deterministic metric exactly, with a run on each side (CP1, CP2
     'std::monostate::operator==': 'Unchanged',
     'std::any_cast<int>': 'N/A',
     'std::flat_map<int,int>::find': 'N/A',
+  })
+  // A zero baseline's Delta % is infinite, or 0 if nothing changed.
+  expect(await byTest(5)).toMatchObject({
+    'std::bit_cast<float>': '+∞%',
+    'std::monostate::operator==': '0.00%',
   })
   const appeared = rows(comparison).filter({ hasText: 'std::bit_cast<float>' })
   await expect(appeared.getByText('Regressed')).toHaveAttribute(

@@ -430,9 +430,10 @@ function derive(
 ): Pick<Values, 'delta' | 'deltaPct' | 'ratio'> {
   if (a === null || b === null) return { delta: null, deltaPct: null, ratio: null }
   const delta = b - a
-  if (a === 0) return { delta, deltaPct: null, ratio: null }
-  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline.
-  return { delta, deltaPct: (delta / Math.abs(a)) * 100, ratio: b / a }
+  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline, and is infinite
+  // from a zero one, unless Delta is 0 too.
+  const deltaPct = delta === 0 ? 0 : (delta / Math.abs(a)) * 100
+  return { delta, deltaPct, ratio: a === 0 ? null : b / a }
 }
 
 /** The values of a row that has nothing to compare: N/A throughout. */
@@ -497,23 +498,13 @@ export type FilterKey = 'deltaPct' | 'pValue' | 'abs'
 export type Filters = Record<FilterKey, number | null>
 
 /**
- * The |Delta %| of `row`, a test that can be compared, that the |Delta %| filter checks (CP1). A
- * zero baseline, which only a test compared exactly can be compared from, has none: it counts as an
- * infinite change unless its Delta is 0.
- */
-function filteredDeltaPct({ delta, deltaPct }: ComparisonRow): number {
-  if (deltaPct !== null) return Math.abs(deltaPct)
-  return delta === 0 ? 0 : Infinity
-}
-
-/**
  * Whether `row` passes the enabled `filters` (CP1). A test that cannot be compared passes every
  * filter; one that can passes a filter only when the filter's value is defined for it and meets
  * the threshold.
  */
 export function passesFilters(row: ComparisonRow, { deltaPct, pValue, abs }: Filters): boolean {
   if (row.status === 'na') return true
-  if (deltaPct !== null && !(filteredDeltaPct(row) >= deltaPct)) return false
+  if (deltaPct !== null && !(Math.abs(row.deltaPct!) >= deltaPct)) return false
   if (pValue !== null) {
     const p = pValueOf(row.change)
     if (p === null || p > pValue) return false

@@ -498,7 +498,7 @@ describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
       only: 'N/A',
     })
     expect(rows.find((row) => row.startsWith('appeared |'))).toBe(
-      'appeared | 0 | 5 | 5 | N/A | N/A | Regressed',
+      'appeared | 0 | 5 | 5 | +∞% | N/A | Regressed',
     )
     expect(statusTitle('up')).toBe('Compared exactly: the metric is deterministic')
     expect(statusTitle('appeared')).toBe('Compared exactly: the metric is deterministic')

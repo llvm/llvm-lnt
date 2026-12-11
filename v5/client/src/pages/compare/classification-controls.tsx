@@ -39,10 +39,7 @@ const FILTERS: Filter[] = [
   {
     key: 'deltaPct',
     label: '|Delta %| at least',
-    help:
-      'Leaves out the tests that can be compared whose absolute Delta % is below this. A test of ' +
-      'a deterministic metric with a zero baseline counts as an infinite Delta % if its value ' +
-      'changed, and as 0 if not.',
+    help: 'Leaves out the tests that can be compared whose absolute Delta % is below this.',
     min: 0,
     max: Infinity,
     initial: 1,

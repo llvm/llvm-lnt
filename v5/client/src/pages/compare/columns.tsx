@@ -55,8 +55,8 @@ function formatValue(value: number | null): string {
 }
 
 /**
- * Delta %, with its sign, to 2 decimal places. An infinite one, which only the bound of a
- * confidence interval can be, is `+∞%`.
+ * Delta %, with its sign, to 2 decimal places. An infinite one, from a zero baseline or the bound
+ * of a confidence interval, is `+∞%` or `-∞%`.
  */
 export function formatDeltaPct(value: number | null): string {
   if (value === null) return NA

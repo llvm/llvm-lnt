@@ -33,32 +33,54 @@ describe('the comparison table (CP2)', () => {
         '1': [
           ['a', 1],
           ['b', 2],
-          ['c', 0],
+          ['up', 0],
+          ['down', 0],
+          ['zero', 0],
+          ['only', 3],
         ],
         '2': [['a', 1]],
         '3': [
           ['a', 2],
           ['b', 1],
-          ['c', 1],
+          ['up', 1],
+          ['down', -1],
+          ['zero', 0],
         ],
       },
     })
     renderPage(COMPARED)
 
-    expect((await comparison()).map((row) => row.split(' | ')[0])).toEqual([
+    // A zero baseline's Delta % is infinite, or 0 if nothing changed (CP2).
+    const rows = await comparison()
+    expect(rows.map((row) => row.split(' | ')[0])).toEqual([
       'Geomean',
+      'up',
       'a',
+      'zero',
       'b',
-      'c',
+      'down',
+      'only',
+    ])
+    expect(rows.map((row) => row.split(' | ')[4])).toEqual([
+      '0.00%',
+      '+∞%',
+      '+100.00%',
+      '0.00%',
+      '-50.00%',
+      '-∞%',
+      'N/A',
     ])
     await userEvent.setup().click(screen.getByRole('button', { name: /^Test/ }))
     expect(query().sort).toEqual(['test'])
     await userEvent.setup().click(screen.getByRole('button', { name: /^Delta %/ }))
     expect((await comparison()).map((row) => row.split(' | ')[0])).toEqual([
       'Geomean',
+      'down',
       'b',
+      'zero',
       'a',
-      'c',
+      'up',
+      'only',
     ])
     expect(query().sort).toEqual(['delta_pct'])
   })
@@ -530,6 +552,31 @@ describe('Copy as CSV (CP2)', () => {
       'a,100,100.5,0.5,0.5,1.005,Inconclusive',
       'c,,5,,,,',
     ])
+  })
+  it("writes a zero baseline's infinite Delta % as Infinity, and its 0 as 0", async () => {
+    const writeText = mockClipboard()
+    mockWorld({
+      samples: {
+        '1': [
+          ['up', 0],
+          ['down', 0],
+          ['zero', 0],
+        ],
+        '3': [
+          ['up', 1],
+          ['down', -1],
+          ['zero', 0],
+        ],
+      },
+    })
+    renderPage(COMPARED)
+    await comparison()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy as CSV' }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const [, , ...lines] = writeText.mock.calls[0][0].split('\r\n')
+    expect(lines).toEqual(['up,0,1,1,Infinity,,', 'zero,0,0,0,0,,', 'down,0,-1,-1,-Infinity,,'])
   })
 })
 

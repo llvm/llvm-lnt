@@ -127,9 +127,7 @@ Global controls, shared by both sides:
   the filter is enabled. Closing the panel keeps the values typed in it, and a
   disabled filter keeps its value for when it is enabled again.
   - **|Delta %| at least** (1 by default, at least 0): |Delta %| is at least
-    the value. A test with a status but no Delta %, which only a deterministic
-    metric's zero baseline gives (see CP2), counts as an infinite |Delta %|
-    when its Delta is not 0, and as 0 when it is.
+    the value.
   - **P-value at most** (0.05 by default, between 0 and 1): the test's p-value
     (see CP2 "Computation Reference") is at most the value. A test without a
     p-value fails it. While a side has fewer than 2 selected runs, or the
@@ -240,8 +238,9 @@ all use these rows.
   Delta, Delta %, Ratio, the optional columns shown, and Status, except that
   the CI column is written as three: `CI estimate %`, then `{c}% CI low %` and
   `{c}% CI high %`, where `{c}` is the confidence level, each a percentage
-  change. Numbers are written at full precision, a CI bound too large to be
-  represented as `Infinity`, and an N/A cell is left empty.
+  change. Numbers are written at full precision, an infinite Delta % or a CI
+  bound too large to be represented as `Infinity` or `-Infinity`, and an N/A
+  cell is left empty.
   The button briefly shows whether the copy succeeded. It is hidden when there
   is no compared row.
 - **Optional columns**: a "Columns" button on the summary message row opens a
@@ -309,11 +308,11 @@ for a test is left out of that test's run aggregation.
 
 **Per-test derived columns** (given `vA`, `vB` as defined above):
 
-| Quantity   | Formula                    | Domain                           |
-|------------|----------------------------|----------------------------------|
-| Delta      | `vB - vA`                  | always defined                   |
-| Delta %    | `(vB - vA) / \|vA\| * 100` | undefined (N/A) when `vA = 0`    |
-| Ratio      | `vB / vA`                  | undefined (N/A) when `vA = 0`    |
+| Quantity | Formula                    | Domain                                                                               |
+|----------|----------------------------|--------------------------------------------------------------------------------------|
+| Delta    | `vB - vA`                  | always defined                                                                       |
+| Delta %  | `(vB - vA) / \|vA\| * 100` | always defined: when `vA = 0`, infinite with the sign of Delta, or 0 if `vB = 0` too |
+| Ratio    | `vB / vA`                  | undefined (N/A) when `vA = 0`                                                        |
 
 Notes:
 - Delta % uses `|vA|` (not `vA`) in the denominator so its sign always matches
@@ -321,11 +320,13 @@ Notes:
   value, a negative baseline would flip the percentage sign.
 - For positive baselines, `Delta % = (Ratio - 1) * 100`, so Delta % and Ratio
   carry the same information in different forms.
+- An infinite Delta % is shown as `+∞%` or `-∞%`, and sorts beyond every finite
+  one.
 
 **N/A.** When a side has no value for a test, Delta, Delta %, Ratio and Status
-are N/A. When `vA = 0` (a zero baseline), Delta is computed, but Delta %, Ratio
-and, unless the metric is deterministic (see "Exact comparison"), Status are
-N/A.
+are N/A. When `vA = 0` (a zero baseline), Delta and Delta % are computed, but
+Ratio and, unless the metric is deterministic (see "Exact comparison"), Status
+are N/A.
 
 **Confidence interval of the change.** The run is the independent unit: each
 side contributes its runs' values of the test (see "Aggregation pipeline"),
