@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { VisuallyHidden } from 'react-aria-components'
+import clsx from 'clsx'
 import type { ScopeGate } from '../auth/scope'
 import { MISSING } from '../format'
 import { Confirmation } from './confirmation'
@@ -60,6 +61,12 @@ interface Props {
    * saves.
    */
   multiline?: boolean
+  /**
+   * Show the field as a block of its own, under this heading, with Edit beside the heading: the
+   * value, such as a section's content, is shown whole in a box below them rather than scrolled
+   * beside Edit (AR12), and the input that replaces it is as wide as the block, and taller.
+   */
+  heading?: ReactNode
   /** An input of its own in place of the text input, such as a commit picker. */
   editor?: (props: EditorProps) => ReactNode
   /** Why Save is refused while the editor reports pending input (see `EditorProps`). */
@@ -102,6 +109,7 @@ export function InlineEdit({
   placeholder,
   size,
   multiline = false,
+  heading,
   editor,
   pendingReason,
   below,
@@ -137,6 +145,7 @@ export function InlineEdit({
     else editButton.current?.focus()
   }, [editing, editButton])
 
+  const block = heading !== undefined
   const term = text.trim()
   const reason = term === '' ? required : invalid?.(term)
 
@@ -190,12 +199,9 @@ export function InlineEdit({
   }
 
   if (!editing) {
-    return (
-      // However long the value, Edit stays in view beside it: the value scrolls on its own (AR12).
-      <span className={styles.shown}>
-        <span className={styles.value}>
-          {value === null ? MISSING : (display?.(value) ?? value)}
-        </span>
+    const shown = value === null ? MISSING : (display?.(value) ?? value)
+    const edit = (
+      <>
         <button
           type="button"
           ref={editButton}
@@ -214,6 +220,24 @@ export function InlineEdit({
           Edit
         </button>
         {gate.title && describedBy && <VisuallyHidden id={gateId}>{gate.title}</VisuallyHidden>}
+      </>
+    )
+    if (block) {
+      return (
+        <>
+          <div className={styles.heading}>
+            {heading}
+            {edit}
+          </div>
+          <div className={styles.box}>{shown}</div>
+        </>
+      )
+    }
+    return (
+      // However long the value, Edit stays in view beside it: the value scrolls on its own (AR12).
+      <span className={styles.shown}>
+        <span className={styles.value}>{shown}</span>
+        {edit}
       </span>
     )
   }
@@ -239,7 +263,7 @@ export function InlineEdit({
       <textarea
         {...inputProps}
         className={styles.textarea}
-        rows={5}
+        rows={block ? 12 : 5}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -259,11 +283,11 @@ export function InlineEdit({
   }
 
   const pendingId = `${reasonId}-pending`
-  return (
+  const editorBox = (
     <div className={styles.editor}>
       <form
         ref={form}
-        className={styles.root}
+        className={clsx(styles.root, block && styles.wide)}
         aria-label={`Edit ${label}`}
         onSubmit={save}
         onKeyDownCapture={onKeyDownCapture}
@@ -314,5 +338,12 @@ export function InlineEdit({
       )}
       {error !== null && <ErrorMessage error={error} />}
     </div>
+  )
+  if (!block) return editorBox
+  return (
+    <>
+      <div className={styles.heading}>{heading}</div>
+      {editorBox}
+    </>
   )
 }

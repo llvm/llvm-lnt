@@ -361,6 +361,35 @@ describe('InlineEdit', () => {
     })
   })
 
+  describe('with a heading', () => {
+    it('shows Edit beside the heading, before the value, which it opens below the heading', () => {
+      const save = vi.fn(() => Promise.resolve())
+      const { container } = render(
+        <InlineEdit
+          label="Notes"
+          heading={<h2>Notes</h2>}
+          value="Some notes."
+          display={(value) => <p>{value}</p>}
+          gate={ALLOWED}
+          multiline
+          onSave={save}
+        />,
+      )
+      const edit = screen.getByRole('button', { name: 'Edit Notes' })
+      // In the order the keyboard reaches them: Edit first, then whatever the value holds.
+      expect(container).toHaveTextContent(/^NotesEditSome notes\.$/)
+      expect(edit.parentElement).toBe(screen.getByRole('heading').parentElement)
+
+      fireEvent.click(edit)
+      expect(screen.getByRole('heading')).toHaveTextContent('Notes')
+      expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveFocus()
+      fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+
+      expect(screen.getByRole('button', { name: 'Edit Notes' })).toHaveFocus()
+      expect(save).not.toHaveBeenCalled()
+    })
+  })
+
   describe('with an editor of its own', () => {
     /**
      * A field edited by an editor of its own: an input whose text is only `text` once committed

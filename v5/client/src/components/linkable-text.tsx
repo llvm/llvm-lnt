@@ -1,8 +1,5 @@
 import { VisuallyHidden } from 'react-aria-components'
-import { truncate } from '../format'
-
-/** A web URL as AR6 defines one, once trimmed: `http://` or `https://`, then non-whitespace. */
-const WEB_URL = /^https?:\/\/\S+$/i
+import { isWebUrl, truncate } from '../format'
 
 interface Props {
   text: string
@@ -29,8 +26,8 @@ export function LinkableText({ text, max }: Props) {
         <VisuallyHidden elementType="span">{text}</VisuallyHidden>
       </>
     )
+  if (!isWebUrl(text)) return content
   const trimmed = text.trim()
-  if (!WEB_URL.test(trimmed)) return content
   return (
     <a href={trimmed} target="_blank" rel="noopener noreferrer">
       {content}

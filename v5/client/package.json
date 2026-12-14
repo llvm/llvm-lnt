@@ -23,7 +23,10 @@
     "react-aria": "3.53.0",
     "react-aria-components": "1.22.0",
     "react-dom": "^19.2.8",
-    "react-router": "^8.5.1"
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.5.1",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

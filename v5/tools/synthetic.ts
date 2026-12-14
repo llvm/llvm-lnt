@@ -506,7 +506,21 @@ function regressions(
       state: 'confirmed',
       commit: commitOf(12),
       bug: 'https://example.com/bugs/1001',
-      notes: 'About 15% slower on every machine, std::format only.',
+      // Markdown, as the Regression Detail page renders notes (DT4).
+      notes: [
+        'About 15% slower on every machine, std::format only.',
+        '',
+        '## Findings',
+        '',
+        '| Machine | Change |',
+        '| :------ | -----: |',
+        ...TRACKED.map((machine) => `| \`${machine}\` | +15% |`),
+        '',
+        '- [x] Reproduced locally[^quiet]',
+        '- [ ] Fix under review: https://example.com/reviews/1001',
+        '',
+        '[^quiet]: On an otherwise idle machine, with the same flags.',
+      ].join('\n'),
       indicators: indicators(TRACKED, matching(FORMAT_TESTS), ['execution_time', 'cycles']),
     },
     {

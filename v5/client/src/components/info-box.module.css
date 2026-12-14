@@ -1,13 +1,18 @@
+/* The box's border and spacing, which other content set apart as a whole shares (AR5). */
+.frame {
+  margin: 0 0 var(--lnt-space-3);
+  padding: var(--lnt-space-3);
+  border: 1px solid var(--lnt-border);
+  border-radius: var(--lnt-radius);
+}
+
 .box {
+  composes: frame;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   /* A label in line with its value's first line, or with the text of an input in its place. */
   align-items: baseline;
   gap: var(--lnt-space-1) var(--lnt-space-4);
-  margin: 0 0 var(--lnt-space-3);
-  padding: var(--lnt-space-3);
-  border: 1px solid var(--lnt-border);
-  border-radius: var(--lnt-radius);
   font-size: 0.9rem;
 }
 

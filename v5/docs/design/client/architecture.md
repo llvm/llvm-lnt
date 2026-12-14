@@ -291,7 +291,10 @@ shows the value the API returned, so an edit never appears before the API has
 accepted it. When the input closes, the focus returns to the Edit button. Edit
 and Save need the scope that the change needs (see AR17). However long the
 value, the Edit button, and the input's Save and Cancel, stay in view: a value
-too long to show whole scrolls on its own, beside its Edit button.
+too long to show whole scrolls on its own, beside its Edit button. A field that
+is a section of its own, such as a regression's notes (DT4), has its Edit button
+beside the section's heading instead, and shows its value whole below it, in a
+box that looks like the info box of a detail page.
 
 
 ## AR13: Controls Saving on Change

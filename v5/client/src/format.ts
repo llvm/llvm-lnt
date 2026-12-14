@@ -71,6 +71,16 @@ export function regressionTitle(regression: { title: string | null }): string {
   return regression.title ?? '(untitled)'
 }
 
+const WEB_URL = /^https?:\/\/\S+$/i
+
+/**
+ * Whether `text` is a web URL as AR6 defines one, ignoring whitespace at either end: `http://` or
+ * `https://`, in any case, then at least one character and no whitespace.
+ */
+export function isWebUrl(text: string): boolean {
+  return WEB_URL.test(text.trim())
+}
+
 /**
  * `text`, cut to at most `max` characters, the last of them an ellipsis when it is cut. Characters
  * are counted as code points, so that none is cut in half.

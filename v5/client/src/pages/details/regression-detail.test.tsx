@@ -120,6 +120,9 @@ function patched(body: Schemas['RegressionUpdate'], base = DETAIL): Regression {
 const stateButton = () => selectButton('State')
 const deleteButton = () => screen.getByRole('button', { name: 'Delete regression' })
 const heading = () => screen.getByRole('heading', { level: 1 })
+const notes = () => screen.getByRole('region', { name: 'Notes' })
+/** The box holding the notes, below their heading. */
+const notesBox = () => notes().querySelector<HTMLElement>('.box')!
 
 /** The value of the info box's row `label`, once the box shows it as `expected`. */
 async function expectRow(label: string, expected: string) {
@@ -141,14 +144,18 @@ describe('the Regression Detail page', () => {
       'Bug',
       'Commit',
       'Created',
-      'Notes',
     ])
     expect(Object.fromEntries(rows)).toMatchObject({
       Title: 'find_if slowdownEdit',
       Bug: 'https://bugs.example/1Edit',
       Created: formatTimestamp(DETAIL.created_at),
-      Notes: 'Bisected.\nOnly x86.Edit',
     })
+    // The notes in a section of their own, below the info box, in a box of their own under its
+    // heading and Edit, with their line breaks.
+    expect(notes()).toHaveTextContent(/^NotesEditBisected\. Only x86\.$/)
+    expect(within(notes()).getByRole('heading', { level: 2 })).toHaveTextContent('Notes')
+    expect(notesBox()).toHaveTextContent(/^Bisected\. Only x86\.$/)
+    expect(notesBox().querySelectorAll('br')).toHaveLength(1)
     expect(stateButton()).toHaveTextContent('confirmed')
     expect(heading()).toHaveTextContent('Regression: find_if slowdown')
     expect(main().getByRole('link', { name: 'https://bugs.example/1' })).toHaveAttribute(
@@ -181,7 +188,9 @@ describe('the Regression Detail page', () => {
     })
 
     const rows = Object.fromEntries(await infoRows('Regression'))
-    expect([rows.Title, rows.Bug, rows.Commit, rows.Notes]).toEqual(Array(4).fill('--Edit'))
+    expect([rows.Title, rows.Bug, rows.Commit]).toEqual(Array(3).fill('--Edit'))
+    expect(notes()).toHaveTextContent(/^NotesEdit--$/)
+    expect(notesBox()).toHaveTextContent(/^--$/)
     expect(heading()).toHaveTextContent('Regression: aaaaaaaa…')
   })
 
@@ -292,7 +301,7 @@ describe('the Regression Detail page', () => {
       save('Title', '')
       await expectRow('Title', '--Edit')
       save('Notes', '')
-      await expectRow('Notes', '--Edit')
+      await waitFor(() => expect(notes()).toHaveTextContent(/^NotesEdit--$/))
 
       expect(heading()).toHaveTextContent('Regression: aaaaaaaa…')
       expect(sent.map(({ body }) => body)).toEqual([
@@ -321,13 +330,28 @@ describe('the Regression Detail page', () => {
       await ready('Regression', () => editButton('Notes'))
 
       fireEvent.click(editButton('Notes'))
-      const notes = screen.getByRole('textbox', { name: 'Notes' })
-      expect(notes).toHaveValue('Bisected.\nOnly x86.')
-      fireEvent.change(notes, { target: { value: 'Line 1\nLine 2' } })
-      fireEvent.keyDown(notes, { key: 'Enter', metaKey: true })
+      const input = screen.getByRole('textbox', { name: 'Notes' })
+      expect(input).toHaveValue('Bisected.\nOnly x86.')
+      fireEvent.change(input, { target: { value: 'Line 1\nLine 2' } })
+      fireEvent.keyDown(input, { key: 'Enter', metaKey: true })
 
-      await expectRow('Notes', 'Line 1\nLine 2Edit')
+      await waitFor(() => expect(notes()).toHaveTextContent(/^NotesEditLine 1 Line 2$/))
+      expect(notes().querySelectorAll('br')).toHaveLength(1)
       expect(sent.map(({ body }) => body)).toEqual([{ notes: 'Line 1\nLine 2' }])
+      expect(editButton('Notes')).toHaveFocus()
+    })
+
+    it('render the notes as Markdown, and edit them as raw text', async () => {
+      signIn('triage')
+      const markdown = 'Bisected to [the change](https://example.com/1).'
+      renderRegression({ detail: { ...DETAIL, notes: markdown } })
+      await ready('Regression', () => editButton('Notes'))
+
+      expect(within(notes()).getByRole('link', { name: 'the change' })).toBeInTheDocument()
+
+      fireEvent.click(editButton('Notes'))
+      expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(markdown)
+      expect(within(notes()).queryByRole('link')).not.toBeInTheDocument()
     })
 
     it('report a change the API refuses, keeping the editor open with its text', async () => {
