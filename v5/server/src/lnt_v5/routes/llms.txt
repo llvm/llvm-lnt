@@ -75,8 +75,9 @@
   UUID, piecemeal or as that same document in plain JSON.
 - **Regression** -- a performance change someone is tracking: a state, and
   optionally a title, a `bug` URL in an external tracker, a suspected commit and
-  free-form notes, plus *indicators*, each naming one `(machine, test, metric)`
-  the change was observed on. LNT does no detection of its own; an external
+  free-form notes, which the web UI renders as GitHub Flavored Markdown, plus
+  *indicators*, each naming one `(machine, test, metric)` the change was
+  observed on. LNT does no detection of its own; an external
   analyzer reads the time series and records what it finds here.
 
 ## Endpoints

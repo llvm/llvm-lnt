@@ -508,7 +508,8 @@ State transitions are unconstrained: `PATCH` can change any state to any other.
   `null`, exactly like a run submission's `uuid` (see O1).
 - `title` (string): `null` when omitted. The server never generates one.
 - `bug` (string): a URL to an external bug tracker.
-- `notes` (string): investigation findings, A/B results, etc.
+- `notes` (string): investigation findings, A/B results, etc. The web UI
+  renders them as GitHub Flavored Markdown (see DT4).
 - `state` (string): `detected` by default.
 - `commit` (string): the commit suspected of introducing the regression, by
   value. 404 if no commit has that value.

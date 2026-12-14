@@ -392,10 +392,17 @@ libc++ › Benchmarks › Regressions
 | Bug        https://github.com/llvm/llvm-project/...  [Edit]   |
 | Commit     014621ede7c1                              [Edit]   |
 | Created    2026-08-31, 3:03:36 PM                             |
-| Notes      Bisected to the vectorizer change.        [Edit]   |
 +---------------------------------------------------------------+
 
 [Delete regression]
+
+## Notes [Edit]
+
+Bisected to the vectorizer change. Only x86 regressed:
+
+Machine          Change
+-----------------------
+linux-x86_64     +15%
 
 ## Add indicators
 
@@ -425,14 +432,12 @@ the regression has no title. It changes only once an edit to the title is saved.
 
 ### Info box
 
-The info box shows the regression's title, state, bug, commit and notes, and
-when it was created (`created_at`). Everything but the creation time can be
-edited with `triage` scope. A field with no value shows `--`, the title
-included.
+The info box shows the regression's title, state, bug and commit, and when it
+was created (`created_at`). Everything but the creation time can be edited with
+`triage` scope. A field with no value shows `--`, the title included.
 
-- Title, Bug and Notes are edited in place (see AR12). The bug is displayed as
-  AR6 describes. The notes are edited in a multi-line input, and displayed with
-  their line breaks.
+- Title and Bug are edited in place (see AR12). The bug is displayed as AR6
+  describes.
 - State shows the state's colored badge, then a dropdown listing every state.
   Picking a state saves it (see AR13).
 - Commit links to the commit's detail page, showing its display value, with its
@@ -447,6 +452,32 @@ confirmation prompt (see AR16) below it; the prompt says that the regression's
 indicators are deleted too. Deletion requires `triage` scope. Once the
 regression is deleted, the page goes to the Regressions tab of the Projects
 page (`/projects/{p}/suites/{s}?tab=regressions`).
+
+### Notes
+
+The notes follow the Delete regression button, in a section of their own,
+headed "Notes" with their Edit button. They are edited in place (see AR12), as
+raw text, in a multi-line input, with `triage` scope, and shown whole, however
+long. Without notes, the section shows `--`, as the info box does a field with
+no value.
+
+The notes are rendered as Markdown: CommonMark with the GitHub Flavored
+Markdown extensions (tables, strikethrough, autolinks, and task lists, whose
+checkboxes cannot be changed), so that notes pasted from GitHub read as they did
+there. As in a GitHub comment, a single newline is a line break. Anyone with
+`triage` scope can write notes, so:
+
+- Raw HTML is not rendered, and shows as text.
+- Links and autolinks whose target is an `http` or `https` URL are links, which
+  open in a new tab. Any other shows as its text alone.
+- An image is never loaded, so that the page fetches nothing from other hosts.
+  One whose target is an `http` or `https` URL is shown as a link to it, opening
+  in a new tab, named by its alternative text, or by its URL when it has none.
+  Any other image, and an image within a link, shows as its alternative text
+  alone.
+
+Headings in the notes rank below the section's heading. Code blocks and tables
+scroll sideways rather than widen the page.
 
 ### Add indicators panel
 

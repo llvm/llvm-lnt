@@ -14,6 +14,7 @@ import { ErrorMessage, Loaded } from '../../components/feedback'
 import { InfoBox, InfoRow } from '../../components/info-box'
 import { InlineEdit } from '../../components/inline-edit'
 import { LinkableText } from '../../components/linkable-text'
+import { Markdown } from '../../components/markdown'
 import { StateBadge } from '../../components/regression-state'
 import { Select } from '../../components/select'
 import { WithSchema } from '../../components/with-schema'
@@ -68,6 +69,7 @@ function RegressionContent({ schema, uuid }: { schema: Suite; uuid: string }) {
         <>
           <RegressionInfo schema={schema} regression={data} />
           <Actions suite={refOf(schema)} regression={data} />
+          <Notes suite={refOf(schema)} regression={data} />
           <AddIndicators schema={schema} uuid={uuid} />
           <RegressionIndicators schema={schema} regression={data} />
         </>
@@ -93,8 +95,8 @@ function useUpdateRegression(suite: SuiteRef, uuid: string) {
 }
 
 /**
- * The regression's title, state, bug, commit and notes, each of which a holder of `triage` scope
- * can edit, and when it was created (DT4).
+ * The regression's title, state, bug and commit, each of which a holder of `triage` scope can edit,
+ * and when it was created (DT4).
  */
 function RegressionInfo({ schema, regression }: { schema: Suite; regression: Regression }) {
   const triage = useScopeGate('triage', refOf(schema))
@@ -148,16 +150,26 @@ function RegressionInfo({ schema, regression }: { schema: Suite; regression: Reg
         />
       </InfoRow>
       <InfoRow label="Created">{formatTimestamp(regression.created_at)}</InfoRow>
-      <InfoRow label="Notes">
-        <InlineEdit
-          label="Notes"
-          value={regression.notes}
-          gate={triage}
-          multiline
-          onSave={(notes) => update({ notes })}
-        />
-      </InfoRow>
     </InfoBox>
+  )
+}
+
+/** The regression's notes, rendered as Markdown, which a holder of `triage` scope edits (DT4). */
+function Notes({ suite, regression }: { suite: SuiteRef; regression: Regression }) {
+  const triage = useScopeGate('triage', suite)
+  const update = useUpdateRegression(suite, regression.uuid).mutateAsync
+  return (
+    <section aria-label="Notes">
+      <InlineEdit
+        label="Notes"
+        heading={<h2 className={styles.heading}>Notes</h2>}
+        value={regression.notes}
+        display={(notes) => <Markdown text={notes} />}
+        gate={triage}
+        multiline
+        onSave={(notes) => update({ notes })}
+      />
+    </section>
   )
 }
 

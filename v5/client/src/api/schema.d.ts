@@ -2714,7 +2714,7 @@ export interface components {
             bug?: string | null;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes?: string | null;
@@ -2790,7 +2790,7 @@ export interface components {
             created_at: string;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes: string | null;
@@ -2877,7 +2877,7 @@ export interface components {
             bug?: string | null;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes?: string | null;

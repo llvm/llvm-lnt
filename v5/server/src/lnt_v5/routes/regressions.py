@@ -225,8 +225,9 @@ Notes = Annotated[
     Storable,
     Field(
         description=(
-            "Notes from the investigation, such as A/B results or bisection findings. Null if "
-            "there are none. Not included in the regression list."
+            "Notes from the investigation, such as A/B results or bisection findings, which the "
+            "web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in "
+            "the regression list."
         ),
         examples=["Bisected to the commit. Only the 8-element case regressed, by about 15%."],
     ),

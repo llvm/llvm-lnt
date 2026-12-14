@@ -37,6 +37,10 @@ function info(page: Page) {
   return page.getByRole('group', { name: 'Regression', exact: true })
 }
 
+function notes(page: Page) {
+  return page.getByRole('region', { name: 'Notes' })
+}
+
 test('shows the regression, with links to its bug and its commit', async ({ page, request }) => {
   const regression = await json<RegressionDetail>(
     request,
@@ -47,7 +51,7 @@ test('shows the regression, with links to its bug and its commit', async ({ page
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Regression: std::format slowdown',
   )
-  await expect(info(page)).toContainText('About 15% slower on every machine, std::format only.')
+  await expect(notes(page)).toContainText('About 15% slower on every machine, std::format only.')
   await expect(page.getByRole('button', { name: /confirmed State$/ })).toBeVisible()
   const bug = info(page).getByRole('link', { name: 'https://example.com/bugs/1001' })
   await expect(bug).toHaveAttribute('target', '_blank')
@@ -57,6 +61,16 @@ test('shows the regression, with links to its bug and its commit', async ({ page
     'href',
     `/projects/libcxx/suites/benchmarks/commits/${regression.commit}`,
   )
+})
+
+test('renders the notes as Markdown', async ({ page }) => {
+  await page.goto(`/projects/libcxx/suites/benchmarks/regressions/${FORMAT}`)
+
+  await expect(notes(page).getByRole('heading', { name: 'Findings' })).toBeVisible()
+  await expect(rows(notes(page).getByRole('table'))).toHaveCount(3)
+  await expect(notes(page).getByRole('checkbox')).toHaveCount(2)
+  const review = notes(page).getByRole('link', { name: 'https://example.com/reviews/1001' })
+  await expect(review).toHaveAttribute('target', '_blank')
 })
 
 test('cannot be changed without a token', async ({ page }) => {
@@ -112,14 +126,14 @@ test('every field is edited by a holder of triage scope', async ({
     await expect(info(page).getByRole('link', { name: 'c2' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Edit Notes' }).click()
-    const notes = page.getByRole('textbox', { name: 'Notes' })
-    await notes.fill('Bisected.')
-    await notes.press('Enter')
-    await notes.pressSequentially('Only on m1.')
-    await notes.press('ControlOrMeta+Enter')
-    await expect(notes).toHaveCount(0)
+    const input = page.getByRole('textbox', { name: 'Notes' })
+    await input.fill('Bisected.')
+    await input.press('Enter')
+    await input.pressSequentially('Only on m1.')
+    await input.press('ControlOrMeta+Enter')
+    await expect(input).toHaveCount(0)
     // Shown with its line break: the rendered text keeps it, unlike the text content.
-    expect(await info(page).innerText()).toContain('Bisected.\nOnly on m1.')
+    expect(await notes(page).innerText()).toContain('Bisected.\nOnly on m1.')
 
     const stored = await json<RegressionDetail>(
       request,
