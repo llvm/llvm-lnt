@@ -185,14 +185,17 @@ describe('changeEntry', () => {
     })
   })
 
-  it('clears dashboard when the type changes to one that is not numeric, and only then', () => {
-    const { draft, entry } = withEntry(EMPTY_DRAFT, 'metrics', 'size')
-    const flagged = changeEntry(draft, 'metrics', entry.id, { dashboard: true })
-    const integer = changeEntry(flagged, 'metrics', entry.id, { type: 'integer' })
-    expect(integer.metrics[0]).toMatchObject({ type: 'integer', dashboard: true })
-    const text = changeEntry(integer, 'metrics', entry.id, { type: 'text' })
-    expect(text.metrics[0]).toMatchObject({ type: 'text', dashboard: false })
-  })
+  it.each(['dashboard', 'deterministic'] as const)(
+    'clears %s when the type changes to one that is not numeric, and only then',
+    (key) => {
+      const { draft, entry } = withEntry(EMPTY_DRAFT, 'metrics', 'size')
+      const flagged = changeEntry(draft, 'metrics', entry.id, { [key]: true })
+      const integer = changeEntry(flagged, 'metrics', entry.id, { type: 'integer' })
+      expect(integer.metrics[0]).toMatchObject({ type: 'integer', [key]: true })
+      const text = changeEntry(integer, 'metrics', entry.id, { type: 'text' })
+      expect(text.metrics[0]).toMatchObject({ type: 'text', [key]: false })
+    },
+  )
 
   it('makes one commit field at most the display field', () => {
     const first = withEntry(EMPTY_DRAFT, 'commit_fields', 'a')
@@ -281,6 +284,7 @@ describe('copyOf and schemaOf', () => {
           unit_abbrev: null,
           bigger_is_better: false,
           dashboard: false,
+          deterministic: false,
         },
       ],
       commit_fields: [

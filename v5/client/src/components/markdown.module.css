@@ -1,0 +1,108 @@
+/* A regression's notes, rendered from Markdown (DT4). Never under `white-space: pre-wrap`: a line
+   break comes as a <br> followed by a newline, which would show twice. */
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown :is(p, ul, ol, blockquote, pre, hr, .scroller) {
+  margin: 0 0 var(--lnt-space-3);
+}
+
+/* Smaller than the page's own headings, and never smaller than the text. */
+.markdown :is(h3, h4, h5, h6) {
+  margin: var(--lnt-space-3) 0 var(--lnt-space-2);
+  line-height: 1.3;
+}
+
+.markdown h3 {
+  font-size: 1.1rem;
+}
+
+.markdown :is(h4, h5, h6) {
+  font-size: 1rem;
+}
+
+.markdown :is(h5, h6) {
+  color: var(--lnt-muted);
+}
+
+.markdown :is(ul, ol) {
+  padding-left: var(--lnt-space-4);
+}
+
+.markdown li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+/* A task list's items are marked by their checkbox alone. */
+.markdown :global(.contains-task-list) {
+  padding-left: 0;
+  list-style: none;
+}
+
+.markdown blockquote {
+  padding-left: var(--lnt-space-3);
+  border-left: 3px solid var(--lnt-border-strong);
+  color: var(--lnt-muted);
+}
+
+.markdown hr {
+  border: none;
+  border-top: 1px solid var(--lnt-border);
+}
+
+.markdown code {
+  padding: 0.1em 0.3em;
+  border-radius: var(--lnt-radius);
+  background: var(--lnt-panel);
+  font-family: var(--lnt-font-mono);
+  font-size: 0.9em;
+}
+
+/* A code block keeps its lines, scrolling sideways rather than widening the page. */
+.markdown pre {
+  overflow-x: auto;
+  padding: var(--lnt-space-2) var(--lnt-space-3);
+  border: 1px solid var(--lnt-border);
+  border-radius: var(--lnt-radius);
+  background: var(--lnt-panel);
+  overflow-wrap: normal;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.scroller {
+  overflow-x: auto;
+}
+
+/* As wide as its columns, rather than the page. */
+.scroller table {
+  width: auto;
+}
+
+/* A cell wraps between words only, so that a table too wide for the page scrolls rather than
+   breaking its words anywhere. */
+.scroller td {
+  overflow-wrap: normal;
+}
+
+/* The footnotes, below the rest, set apart as on GitHub. */
+.markdown :global(.footnotes) {
+  padding-top: var(--lnt-space-2);
+  border-top: 1px solid var(--lnt-border);
+  color: var(--lnt-muted);
+  font-size: 0.9rem;
+}
+
+/* No margin at the edges of the notes or of any block within them: their box spaces them. Last,
+   to win over the margins above. */
+.markdown :first-child {
+  margin-top: 0;
+}
+
+.markdown :last-child {
+  margin-bottom: 0;
+}

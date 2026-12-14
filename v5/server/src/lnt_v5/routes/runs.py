@@ -166,6 +166,12 @@ class Run(BaseModel):
         ),
         examples=[examples.MEASURED_AT],
     )
+    independent_samples: bool = Field(
+        description=(
+            "Whether the run's submission declared its samples independent of each other, so that "
+            "they vary as much as separate runs would."
+        )
+    )
 
 
 # `run_parameters` is detail-only because it is unbounded and no list view renders it -- the same
@@ -209,6 +215,7 @@ class Runs:
             self._commit.c.commit,
             self.table.c.submitted_at,
             self.table.c.measured_at,
+            self.table.c.independent_samples,
         ).select_from(
             self.table.join(self._machine, self._machine.c.id == self.table.c.machine_id).join(
                 self._commit, self._commit.c.id == self.table.c.commit_id
@@ -303,6 +310,7 @@ class Runs:
             "commit": row._mapping[self._commit.c.commit],
             "submitted_at": row._mapping[self.table.c.submitted_at],
             "measured_at": row._mapping[self.table.c.measured_at],
+            "independent_samples": row._mapping[self.table.c.independent_samples],
         }
 
     def one(self, connection: Connection, uuid: str) -> RunDetail:
@@ -326,6 +334,7 @@ class Runs:
         parameters: dict[str, Any],
         *,
         measured_at: datetime | None = None,
+        independent_samples: bool = False,
     ) -> int:
         """Insert the run row, or answer I4's `duplicate` for a UUID already used (O1).
 
@@ -360,6 +369,7 @@ class Runs:
                         machine_id=machine_id,
                         commit_id=commit_id,
                         run_parameters=parameters,
+                        independent_samples=independent_samples,
                         **({} if measured_at is None else {"measured_at": measured_at}),
                     )
                     .returning(self.table.c.id)
@@ -685,6 +695,7 @@ def submit_run(
             commit_id,
             validated.run_parameters,
             measured_at=validated.measured_at,
+            independent_samples=validated.independent_samples,
         )
 
         # Every test name in one round trip rather than one each (O8), which is what keeps a

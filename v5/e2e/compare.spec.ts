@@ -5,12 +5,20 @@
 
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { components } from '../client/src/api/schema.d.ts'
-import { suitePath } from '../client/src/paths.ts'
+import { comparePath, suitePath } from '../client/src/paths.ts'
+import {
+  AB,
+  AB_COMMITS,
+  AB_MACHINE,
+  CODE_SIZE,
+  CODE_SIZE_COMMITS,
+  CODE_SIZE_MACHINE,
+} from '../tools/seed.ts'
 import { EXPERIMENT, HARDENED, LINUX, PROFILED_TEST, UNTRACKED } from '../tools/synthetic.ts'
 import { cardOf } from './cards.ts'
 import { expect, json, profiledRun, test } from './fixtures.ts'
 import { ownSuite } from './own-suite.ts'
-import { pickOption, pickSuggestion, pickSuite, typeInto } from './select.ts'
+import { pickOption, pickSuggestion, pickSuite, selectButton, typeInto } from './select.ts'
 import { plotOf, pointOf, type PlotDiv } from './plot.ts'
 import { column, rows, table } from './tables.ts'
 
@@ -40,6 +48,13 @@ function highlightedRows(comparison: Locator) {
     const usual = background(all[0])
     return all.filter((row) => background(row) !== usual).map((row) => row.children[1].textContent)
   })
+}
+
+/** Each test's cell in the column at `index` of `comparison`: Delta % is 5, Status 7. */
+async function cellsByTest(comparison: Locator, index: number): Promise<Record<string, string>> {
+  const tests = await column(comparison, 1)
+  const shown = await column(comparison, index)
+  return Object.fromEntries(tests.map((name, i) => [name, shown[i]]))
 }
 
 /** Whether what is drawn at each of `points`, in the page's viewport, is part of `element`. */
@@ -136,6 +151,148 @@ test('classifies the tests of commits measured more than once from their runs (C
   await expect(rows(comparison).first()).toContainText('Geomean')
   const statuses = (await column(comparison, 7)).slice(1)
   expect(statuses.some((status) => status !== 'Inconclusive')).toBe(true)
+})
+
+test('compares a deterministic metric exactly, with a run on each side (CP1, CP2, CP4)', async ({
+  page,
+}) => {
+  const [first, second] = CODE_SIZE_COMMITS
+  const side = (commit: string) => ({ suite: CODE_SIZE, machine: CODE_SIZE_MACHINE, commit })
+  await page.goto(comparePath(side(first), side(second), { metric: 'code_size' }))
+
+  const comparison = table(page, 'Comparison')
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  const statuses = () => cellsByTest(comparison, 7)
+  expect(await statuses()).toEqual({
+    Geomean: 'Regressed',
+    'std::vector<int>::push_back': 'Unchanged',
+    'std::sort<int*>': 'Improved',
+    'std::string::find': 'Regressed',
+    // +0.05%, far below the margin, which plays no part.
+    'std::regex_match': 'Regressed',
+    // From and to 0, which a zero baseline does not keep from being compared.
+    'std::optional<int>::value': 'Improved',
+    'std::bit_cast<float>': 'Regressed',
+    'std::monostate::operator==': 'Unchanged',
+    'std::any_cast<int>': 'N/A',
+    'std::flat_map<int,int>::find': 'N/A',
+  })
+  // A zero baseline's Delta % is infinite, or 0 if nothing changed.
+  expect(await cellsByTest(comparison, 5)).toMatchObject({
+    'std::bit_cast<float>': '+∞%',
+    'std::monostate::operator==': '0.00%',
+  })
+  const appeared = rows(comparison).filter({ hasText: 'std::bit_cast<float>' })
+  await expect(appeared.getByText('Regressed')).toHaveAttribute(
+    'title',
+    'Compared exactly: the metric is deterministic',
+  )
+  await expect(page.getByRole('list', { name: 'Summary' }).getByRole('listitem')).toHaveText([
+    'Improved 2 (28.6%)',
+    'Regressed 3 (42.9%)',
+    'Unchanged 2 (28.6%)',
+    'Inconclusive 0 (0%)',
+    'Only in A 1',
+    'Only in B 1',
+    'Zero baseline 0',
+  ])
+  // What only a comparison from intervals uses is disabled, saying why.
+  const margin = page.getByRole('textbox', { name: 'Margin' })
+  const hide = page.getByRole('checkbox', { name: 'Hide inconclusive' })
+  for (const control of [margin, selectButton(page, 'Confidence'), hide]) {
+    await expect(control).toBeDisabled()
+    await expect(control).toHaveAccessibleDescription(/^Disabled: .*deterministic metric/)
+  }
+
+  // A metric that varies from run to run needs more than a run on each side.
+  await pickOption(page, 'Metric', 'Compile Time')
+  await expect(margin).toBeEnabled()
+  await expect(hide).toBeEnabled()
+  await expect
+    .poll(async () => {
+      const tests = Object.entries(await statuses()).filter(([name]) => name !== 'Geomean')
+      return [...new Set(tests.map(([, status]) => status))].sort()
+    })
+    .toEqual(['Inconclusive', 'N/A'])
+})
+
+test('compares the samples of runs that declare them independent, one run a side (CP1, CP2)', async ({
+  page,
+}) => {
+  const side = (commit: string) => ({ suite: AB, machine: AB_MACHINE, commit })
+  await page.goto(
+    comparePath(side(AB_COMMITS.base), side(AB_COMMITS.first), { metric: 'execution_time' }),
+  )
+
+  const comparison = table(page, 'Comparison')
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  // Every run of each side's commit declares its samples independent: the header says so, once.
+  for (const letter of ['A', 'B'] as const) {
+    const runs = sideOf(page, letter)
+    await expect(
+      runs.getByRole('checkbox', { name: 'Select all runs, independent samples' }),
+    ).toBeVisible()
+    await expect(runs.getByRole('checkbox', { name: /^Run \w+$/ })).toHaveCount(1)
+    await expect(runs.getByText('independent samples')).toHaveAttribute(
+      'title',
+      /^Every run of this commit declares its samples independent/,
+    )
+  }
+  // The tests' statuses, without the geomean's.
+  const statuses = async () =>
+    Object.fromEntries(
+      Object.entries(await cellsByTest(comparison, 7)).filter(([name]) => name !== 'Geomean'),
+    )
+  expect(await statuses()).toEqual({
+    'std::sort(vector<int>)/4096': 'Improved',
+    'std::find(vector<char>)/1024': 'Improved',
+    'std::map<int,int>::insert/1024': 'Regressed',
+    'std::string::append/64': 'Regressed',
+    'std::vector<int>::push_back/1024': 'Unchanged',
+    'std::unordered_map<int,int>::find/1024': 'Unchanged',
+    'std::to_chars(int)/1': 'Inconclusive',
+    'std::stable_sort(vector<int>)/8192': 'Inconclusive',
+  })
+  const sorted = rows(comparison).filter({ hasText: 'std::sort(vector<int>)/4096' })
+  await expect(sorted.getByText('Improved')).toHaveAttribute(
+    'title',
+    /^90% CI is \[.*\] from samples: over the 5% margin$/,
+  )
+  // A p-value needs no second run on a side.
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await expect(page.getByRole('checkbox', { name: 'P-value at most' })).toBeEnabled()
+  await page.keyboard.press('Escape')
+
+  // A run of the second revision does not declare its samples independent: the CI then comes from
+  // the runs' values, of which side A has only one, until that run is deselected.
+  await page.goto(
+    comparePath(side(AB_COMMITS.base), side(AB_COMMITS.second), { metric: 'execution_time' }),
+  )
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  // Only one of its runs declares it: that run is marked, and the header no longer is.
+  const second = sideOf(page, 'B')
+  await expect(
+    second.getByRole('checkbox', { name: 'Select all runs', exact: true }),
+  ).toBeVisible()
+  await expect(
+    second.getByRole('checkbox', { name: /^Run \w+, independent samples$/ }),
+  ).toHaveCount(1)
+  await expect(second.getByText('independent samples')).toHaveAttribute(
+    'title',
+    /^This run declares its samples independent/,
+  )
+  await expect.poll(async () => new Set(Object.values(await statuses()))).toEqual(
+    new Set(['Inconclusive']),
+  )
+  await expect(rows(comparison).nth(1).getByText('Inconclusive')).toHaveAttribute(
+    'title',
+    'Only 1 run on side A: a CI needs at least 2 runs on each side, since not every selected run ' +
+      'declares its samples independent',
+  )
+  await sideOf(page, 'B').getByRole('checkbox', { name: /^Run \w+$/ }).click()
+  await expect
+    .poll(async () => (await statuses())['std::sort(vector<int>)/4096'])
+    .toBe('Improved')
 })
 
 test("gives each side's commit card from its ⓘ, and links the changes from A to B (CP1)", async ({

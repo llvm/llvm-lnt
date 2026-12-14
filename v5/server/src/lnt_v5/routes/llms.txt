@@ -75,9 +75,10 @@
   UUID, piecemeal or as that same document in plain JSON.
 - **Regression** -- a performance change someone is tracking: a state, and
   optionally a title, a `bug` URL in an external tracker, a suspected commit and
-  free-form notes, plus *indicators*, each naming one `(machine, test, metric)`
-  the change was observed on. LNT does no detection of its own; an external
-  analyzer reads the time series and records what it finds here.
+  free-form notes, which the web UI renders as GitHub Flavored Markdown, plus
+  *indicators*, each naming one `(machine, test, metric)` the change was
+  observed on. LNT does no detection of its own; an external analyzer reads the
+  time series and records what it finds here.
 
 ## Endpoints
 
@@ -289,6 +290,11 @@ the commit; `PATCH` changes or clears it afterwards. Submit such a machine with
 `"tracked": false` as well: it then stays out of dashboards, and the web UI
 lists it after the machines LNT monitors wherever a machine is picked, so that
 experiments don't crowd them.
+
+**Declare the samples independent** with `"independent_samples": true` in the
+submission when each repetition of a test was measured as independently as a
+new run would be, e.g. in a process of its own. The web UI's Compare page can
+then compute a confidence interval from a single run per side.
 
 **Read a machine's history** with
 `GET /series?machine=linux-x86_64&metric=execution_time`. It streams every

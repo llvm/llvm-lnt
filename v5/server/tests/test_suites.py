@@ -184,6 +184,7 @@ class TestCreate:
             "unit_abbrev": None,
             "bigger_is_better": False,
             "dashboard": False,
+            "deterministic": False,
         }
 
     def test_stores_the_normalized_schema_rather_than_the_request_body(
@@ -612,6 +613,7 @@ class TestEvolve:
         [
             ("machine_fields", "hardware", "searchable"),
             ("metrics", "compile_time", "dashboard"),
+            ("metrics", "compile_time", "deterministic"),
             ("commit_fields", "git_sha", "listed"),
             ("machine_fields", "hardware", "listed"),
         ],
@@ -637,7 +639,12 @@ class TestEvolve:
 
     @pytest.mark.parametrize(
         ("list_name", "key"),
-        [("metrics", "dashboard"), ("commit_fields", "listed"), ("machine_fields", "listed")],
+        [
+            ("metrics", "dashboard"),
+            ("metrics", "deterministic"),
+            ("commit_fields", "listed"),
+            ("machine_fields", "listed"),
+        ],
     )
     def test_turns_a_flag_on_and_off_again(
         self,
@@ -660,14 +667,15 @@ class TestEvolve:
         assert flags(True) == [True, *others]
         assert flags(False) == [False, *others]
 
-    def test_refuses_to_show_a_non_numeric_metric_on_the_dashboard(
-        self, api_client: TestClient, create: Callable[..., Any], manage: dict[str, str]
+    @pytest.mark.parametrize("key", ["dashboard", "deterministic"])
+    def test_refuses_a_numeric_only_flag_on_a_non_numeric_metric(
+        self, api_client: TestClient, create: Callable[..., Any], manage: dict[str, str], key: str
     ) -> None:
         # As for `searchable`, only full revalidation sees the entry's type (D3).
         create(metrics=[{"name": "hash", "type": "text"}])
 
         response = patch_request(
-            api_client, manage, {"metrics": {"update": [{"name": "hash", "dashboard": True}]}}
+            api_client, manage, {"metrics": {"update": [{"name": "hash", key: True}]}}
         )
 
         assert response.status_code == 400

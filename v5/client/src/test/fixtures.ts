@@ -40,6 +40,7 @@ export const SUITE: Suite = {
       unit_abbrev: 's',
       bigger_is_better: false,
       dashboard: true,
+      deterministic: false,
     },
   ],
   machine_fields: [
@@ -100,6 +101,7 @@ export function metric(name: string, overrides: Partial<Metric> = {}): Metric {
     unit_abbrev: null,
     bigger_is_better: false,
     dashboard: false,
+    deterministic: false,
     ...overrides,
   }
 }
@@ -145,6 +147,7 @@ export function run(hex: string, overrides: Partial<Schemas['Run']> = {}): Schem
     commit: 'abc123',
     submitted_at: '2026-08-25T14:22:41Z',
     measured_at: '2026-08-25T14:02:17Z',
+    independent_samples: false,
     ...overrides,
   }
 }

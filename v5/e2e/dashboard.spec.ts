@@ -229,6 +229,8 @@ test('groups the suites by project, under headings leading to the Projects page'
   await expect(libcxx.getByRole('heading', { level: 3 })).toHaveText([
     'Microbenchmarks',
     'header-sizes',
+    'Code Size',
+    'A/B Experiments',
   ])
   await expect(projectSection(page, 'swift')).toContainText('No test suites.')
 

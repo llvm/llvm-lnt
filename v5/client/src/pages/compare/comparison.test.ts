@@ -8,7 +8,9 @@ import {
   geomeanRow,
   joinSides,
   passesFilters,
+  replicateKind,
   runValues,
+  sampleReplicates,
   sideSamples,
   sideValues,
   statisticsOf,
@@ -31,7 +33,10 @@ function tested(test: string): ComparedTest {
 }
 
 /** A change with only one run on side B, which classifies a test as inconclusive. */
-const ONE_RUN: Change = { kind: 'runs', sides: 'B' }
+const ONE_RUN: Change = { kind: 'tooFew', sides: 'B' }
+
+/** The change of a test of a deterministic metric, compared exactly. */
+const EXACT: Change = { kind: 'exact' }
 
 /** The row of a test valued `a` and `b`, the other settings as given. */
 function row(
@@ -43,6 +48,7 @@ function row(
   return compareRows([tested('t')], values(a), values(b), new Map([['t', change]]), {
     biggerIsBetter,
     margin,
+    replicates: 'runs',
   })[0]
 }
 
@@ -227,9 +233,9 @@ describe('changeOf', () => {
   })
 
   it('needs 2 runs on each side, and positive values, which it checks first', () => {
-    expect(changeOf([1], [1, 2], 90)).toEqual({ kind: 'runs', sides: 'A' })
-    expect(changeOf([1, 2], [3], 90)).toEqual({ kind: 'runs', sides: 'B' })
-    expect(changeOf([1], [], 90)).toEqual({ kind: 'runs', sides: 'both' })
+    expect(changeOf([1], [1, 2], 90)).toEqual({ kind: 'tooFew', sides: 'A' })
+    expect(changeOf([1, 2], [3], 90)).toEqual({ kind: 'tooFew', sides: 'B' })
+    expect(changeOf([1], [], 90)).toEqual({ kind: 'tooFew', sides: 'both' })
     expect(changeOf([1, 0], [1], 90)).toEqual({ kind: 'nonPositive' })
     expect(changeOf([1, 2], [-1], 90)).toEqual({ kind: 'nonPositive' })
   })
@@ -278,7 +284,7 @@ describe('statusOf', () => {
   })
 
   it('is inconclusive without an interval', () => {
-    expect(statusOf({ kind: 'runs', sides: 'A' }, 5, false)).toBe('inconclusive')
+    expect(statusOf({ kind: 'tooFew', sides: 'A' }, 5, false)).toBe('inconclusive')
     expect(statusOf({ kind: 'nonPositive' }, 5, false)).toBe('inconclusive')
   })
 
@@ -323,6 +329,37 @@ describe('runValues and sideValues', () => {
   })
 })
 
+describe('replicateKind', () => {
+  it('is the samples only when every selected run of both sides declares them independent', () => {
+    expect(replicateKind([true], [true, true])).toBe('samples')
+    expect(replicateKind([true, false], [true])).toBe('runsSomeIndependent')
+    expect(replicateKind([true], [false])).toBe('runsSomeIndependent')
+    expect(replicateKind([false, false], [false])).toBe('runs')
+  })
+
+  it("is the runs' values while a side has no run selected, or does not list its runs yet", () => {
+    expect(replicateKind([true, true], [])).toBe('runs')
+    expect(replicateKind([], [true])).toBe('runs')
+    expect(replicateKind([true, false], [])).toBe('runs')
+    expect(replicateKind([], [])).toBe('runs')
+  })
+})
+
+describe('sampleReplicates', () => {
+  it('is the samples of each test, across the runs', () => {
+    const side = new Map([
+      ['t', [[1, 2, 9], [4]]],
+      ['u', [[3]]],
+    ])
+    expect(sampleReplicates(side)).toEqual(
+      new Map([
+        ['t', [1, 2, 9, 4]],
+        ['u', [3]],
+      ]),
+    )
+  })
+})
+
 describe('changes', () => {
   it("compare each test's runs' values, not their pooled samples", () => {
     const tests = [tested('t'), tested('u')]
@@ -334,9 +371,20 @@ describe('changes', () => {
       'min',
     )
     const b = runValues(new Map([['t', [[2], [4, 5]]]]), 'min')
-    const changed = changes(tests, a, b, 95)
+    const changed = changes(tests, a, b, 95, false)
     expect(changed.get('t')).toEqual(changeOf([1, 2], [2, 4], 95))
-    expect(changed.get('u')).toEqual({ kind: 'runs', sides: 'both' })
+    expect(changed.get('u')).toEqual({ kind: 'tooFew', sides: 'both' })
+  })
+
+  it('compare every test of a deterministic metric exactly, whatever its runs', () => {
+    const tests = [tested('t'), tested('u')]
+    const a = new Map([
+      ['t', [1, 2]],
+      ['u', [1]],
+    ])
+    const b = new Map([['t', [2, 4]]])
+    const changed = changes(tests, a, b, 95, true)
+    expect([...changed.values()]).toEqual([EXACT, EXACT])
   })
 })
 
@@ -365,8 +413,10 @@ describe('compareRows', () => {
     expect(row(null, 5).b).toBe(5)
   })
 
-  it('computes Delta only, with a zero baseline', () => {
-    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: null, ratio: null, status: 'na' })
+  it('makes Delta % infinite from a zero baseline, or 0 if both are 0, but no Ratio', () => {
+    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: Infinity, ratio: null, status: 'na' })
+    expect(row(0, -5)).toMatchObject({ delta: -5, deltaPct: -Infinity, ratio: null, status: 'na' })
+    expect(row(0, 0)).toMatchObject({ delta: 0, deltaPct: 0, ratio: null, status: 'na' })
   })
 
   it('keeps the change of a test that cannot be compared, for its columns', () => {
@@ -374,6 +424,38 @@ describe('compareRows', () => {
       status: 'na',
       change: interval(1, 2),
     })
+  })
+
+  it('classifies a test compared exactly from the sign of Delta, without the margin', () => {
+    const exact = (a: number, b: number, biggerIsBetter = false) =>
+      row(a, b, { change: EXACT, biggerIsBetter, margin: 50 }).status
+    expect(exact(100, 101)).toBe('regressed')
+    expect(exact(100, 101, true)).toBe('improved')
+    expect(exact(100, 99)).toBe('improved')
+    expect(exact(100, 99, true)).toBe('regressed')
+    expect(exact(100, 100)).toBe('unchanged')
+    // With a negative baseline, as Delta % has the sign of Delta.
+    expect(exact(-4, -3)).toBe('regressed')
+    expect(exact(-4, -3, true)).toBe('improved')
+  })
+
+  it('classifies a test compared exactly from a zero baseline, which leaves Ratio N/A', () => {
+    expect(row(0, 5, { change: EXACT })).toMatchObject({
+      delta: 5,
+      deltaPct: Infinity,
+      ratio: null,
+      status: 'regressed',
+    })
+    expect(row(5, 0, { change: EXACT })).toMatchObject({
+      ratio: 0,
+      status: 'improved',
+    })
+    expect(row(0, 0, { change: EXACT }).status).toBe('unchanged')
+  })
+
+  it('leaves a test compared exactly N/A only when a side has no value', () => {
+    expect(row(null, 5, { change: EXACT }).status).toBe('na')
+    expect(row(5, null, { change: EXACT }).status).toBe('na')
   })
 })
 
@@ -410,6 +492,14 @@ describe('passesFilters', () => {
     expect(passes({ deltaPct: 5, abs: 200 }, 100, 110)).toBe(false)
   })
 
+  it("passes a zero baseline's infinite |Delta %| at any threshold, and its 0 as any 0", () => {
+    const exact = { change: EXACT }
+    expect(passes({ deltaPct: 1000 }, 0, 5, exact)).toBe(true)
+    expect(passes({ deltaPct: 1000 }, 0, -5, exact)).toBe(true)
+    expect(passes({ deltaPct: 0 }, 0, 0, exact)).toBe(true)
+    expect(passes({ deltaPct: 1 }, 0, 0, exact)).toBe(false)
+  })
+
   it('passes every test that cannot be compared', () => {
     const all = { deltaPct: 50, pValue: 0.01, abs: 1000 }
     expect(passes(all, null, 5)).toBe(true)
@@ -422,7 +512,7 @@ describe('geomeanRow', () => {
   const OPTIONS = { biggerIsBetter: false, margin: 5 }
 
   it('takes the geometric means of the absolute values, and their ratio', () => {
-    const geomean = geomeanRow([valued(1, 2), valued(-4, -2)], OPTIONS)
+    const geomean = geomeanRow([valued(1, 2), valued(-4, -2)], OPTIONS, false)
     expect(geomean.a).toBeCloseTo(2)
     expect(geomean.b).toBeCloseTo(2)
     expect(geomean.ratio).toBeCloseTo(1)
@@ -433,6 +523,7 @@ describe('geomeanRow', () => {
     const geomean = geomeanRow(
       [valued(2, 8), valued(null, 3), valued(0, 3), valued(3, 0), valued(5, null)],
       { ...OPTIONS, biggerIsBetter: true },
+      false,
     )
     expect(geomean.a).toBeCloseTo(2)
     expect(geomean.b).toBeCloseTo(8)
@@ -444,7 +535,7 @@ describe('geomeanRow', () => {
 
   it("classifies its Ratio against the margin, edges included, whatever the rows' statuses", () => {
     const statusAt = (b: number, options = OPTIONS) =>
-      geomeanRow([valued(100, b, 'inconclusive')], options).status
+      geomeanRow([valued(100, b, 'inconclusive')], options, false).status
     expect(statusAt(108)).toBe('regressed')
     expect(statusAt(108, { biggerIsBetter: true, margin: 5 })).toBe('improved')
     expect(statusAt(92)).toBe('improved')
@@ -454,8 +545,18 @@ describe('geomeanRow', () => {
     expect(statusAt(100.1, { biggerIsBetter: false, margin: 0 })).toBe('regressed')
   })
 
+  it('classifies a deterministic metric from the sign of its Delta, without the margin', () => {
+    const statusAt = (b: number, biggerIsBetter = false) =>
+      geomeanRow([valued(100, b, 'inconclusive')], { biggerIsBetter, margin: 50 }, true).status
+    expect(statusAt(101)).toBe('regressed')
+    expect(statusAt(101, true)).toBe('improved')
+    expect(statusAt(99)).toBe('improved')
+    expect(statusAt(100)).toBe('unchanged')
+  })
+
   it('is N/A with no row to take', () => {
-    expect(geomeanRow([valued(0, 1)], OPTIONS)).toEqual(valued(null, null))
+    expect(geomeanRow([valued(0, 1)], OPTIONS, false)).toEqual(valued(null, null))
+    expect(geomeanRow([valued(0, 1)], OPTIONS, true)).toEqual(valued(null, null))
   })
 })
 
@@ -486,5 +587,9 @@ describe('summaryCounts', () => {
   it('puts a zero baseline in its category only when both sides have a value', () => {
     expect(categoryOf(valued(0, 1))).toBe('zeroBaseline')
     expect(categoryOf(valued(0, null))).toBe('onlyA')
+  })
+
+  it('counts a zero baseline compared exactly by its status', () => {
+    expect(categoryOf(row(0, 1, { change: EXACT }))).toBe('regressed')
   })
 })

@@ -244,7 +244,7 @@ const CLOCK_GHZ: Record<string, number> = {
 }
 
 /** A deterministic stream of numbers in [0, 1) (mulberry32), seeded by `name`. */
-function random(name: string): () => number {
+export function random(name: string): () => number {
   let state = createHash('sha256').update(name).digest().readUInt32LE(0)
   return () => {
     state = (state + 0x6d2b79f5) | 0
@@ -255,7 +255,7 @@ function random(name: string): () => number {
 }
 
 /** A standard normal deviate (Box-Muller). */
-function gaussian(rand: () => number): number {
+export function gaussian(rand: () => number): number {
   return Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand())
 }
 
@@ -267,7 +267,8 @@ export function uuidFor(name: string): string {
   return [...groups, h.slice(20, 32)].join('-')
 }
 
-function round(value: number): number {
+/** `value` to 6 significant digits, as a harness would report it. */
+export function round(value: number): number {
   return Number(value.toPrecision(6))
 }
 
@@ -505,7 +506,21 @@ function regressions(
       state: 'confirmed',
       commit: commitOf(12),
       bug: 'https://example.com/bugs/1001',
-      notes: 'About 15% slower on every machine, std::format only.',
+      // Markdown, as the Regression Detail page renders notes (DT4).
+      notes: [
+        'About 15% slower on every machine, std::format only.',
+        '',
+        '## Findings',
+        '',
+        '| Machine | Change |',
+        '| :------ | -----: |',
+        ...TRACKED.map((machine) => `| \`${machine}\` | +15% |`),
+        '',
+        '- [x] Reproduced locally[^quiet]',
+        '- [ ] Fix under review: https://example.com/reviews/1001',
+        '',
+        '[^quiet]: On an otherwise idle machine, with the same flags.',
+      ].join('\n'),
       indicators: indicators(TRACKED, matching(FORMAT_TESTS), ['execution_time', 'cycles']),
     },
     {

@@ -1,14 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { currentUrl, query, renderPage } from '../../test/page'
+import { mockApi } from '../../test/mock-api'
+import { server } from '../../test/server'
+import { currentUrl, gate, query, renderPage } from '../../test/page'
 import { pickOption } from '../../test/select'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
-import { SUITE, uuidOf } from '../../test/fixtures'
+import { SUITE, metric, uuidOf } from '../../test/fixtures'
+import { statisticsOver } from './columns'
 import {
   CHANGES,
   CLASSIFIED,
   COMPARED,
+  EXACT,
+  INDEPENDENT,
   comparison,
   listedTests,
   mockWorld,
@@ -181,6 +186,108 @@ describe('the classification (CP1, CP2)', () => {
     expect(await listedTests()).toEqual(['neg', 'up', 'wild', 'one', 'flat', 'down', 'only'])
     expect(await statusShown('flat')).toBe('Unchanged')
     expect(currentUrl()).toContain(old)
+  })
+})
+
+describe('the replicates (CP2 "Replicates")', () => {
+  /** INDEPENDENT with only run 3 selected on side B: a run on each side, both independent. */
+  const ONE_EACH = `${COMPARED}&runs_b=${uuidOf('3')}`
+
+  it('classifies from the samples, with a run on each side, when every one declares them', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(ONE_EACH)
+
+    // The values still come from the sample aggregation, the median by default.
+    expect((await comparison()).find((row) => row.startsWith('up '))).toBe(
+      'up | 100 | 150 | 50 | +50.00% | 1.5000 | Regressed',
+    )
+    expect(await statusShown('down')).toBe('Improved')
+    expect(await statusShown('flat')).toBe('Unchanged')
+    expect(statusTitle('up')).toMatch(/^90% CI is \[.*\] from samples: over the 5% margin$/)
+    expect(statusTitle('one')).toBe(
+      'Only 1 sample on side A: a CI needs at least 2 samples on each side',
+    )
+    expect(statusTitle('neg')).toBe('A sample is 0 or negative: the change has no CI')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
+    expect(
+      within(screen.getByRole('menu')).getByRole('group', {
+        name: statisticsOver(false, 'samples'),
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('takes no part of the sample aggregation in an interval from the samples', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(ONE_EACH)
+    const rowOf = async (test: string) =>
+      (await comparison()).find((row) => row.startsWith(`${test} `))
+    expect(await rowOf('up')).toBe('up | 100 | 150 | 50 | +50.00% | 1.5000 | Regressed')
+    const titles = ['up', 'down', 'flat'].map(statusTitle)
+
+    await pickOption('Sample aggregation', 'min')
+
+    await waitFor(async () =>
+      expect(await rowOf('up')).toBe('up | 99 | 149 | 50 | +50.51% | 1.5051 | Regressed'),
+    )
+    expect(await statusShown('down')).toBe('Improved')
+    expect(await statusShown('flat')).toBe('Unchanged')
+    expect(['up', 'down', 'flat'].map(statusTitle)).toEqual(titles)
+  })
+
+  it("compares the runs' values while not every selected run declares them, saying so", async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(COMPARED)
+
+    expect(await statusShown('up')).toBe('Inconclusive')
+    expect(statusTitle('up')).toBe(
+      'Only 1 run on side A: a CI needs at least 2 runs on each side, since not every selected ' +
+        'run declares its samples independent',
+    )
+  })
+
+  it('enables P-value at most with a run on each side, until a run does not declare them', async () => {
+    mockWorld(INDEPENDENT)
+    renderPage(`${ONE_EACH}&max_pvalue=0.05`)
+
+    // one and neg have no p-value, and flat's is above 0.05.
+    expect(await listedTests()).toEqual(['up', 'down'])
+    await userEvent.setup().click(runBox('5', 'B'))
+
+    await waitFor(async () => expect(await listedTests()).toHaveLength(5))
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Filters/ }))
+    const filter = screen.getByRole('checkbox', { name: 'P-value at most' })
+    expect(filter).toBeDisabled()
+    expect(filter).toHaveAccessibleDescription(
+      /^Disabled: .* on each side, since not every selected run declares its samples independent\./,
+    )
+  })
+
+  it("disables P-value at most until both sides list a selected run, whatever one side's declare", async () => {
+    const held = gate()
+    mockWorld(INDEPENDENT)
+    // Side B's runs are listed only once released, while side A's, all independent, already are.
+    server.use(
+      mockApi('get', '/api/projects/{project}/suites/{suite}/runs', async ({ request }) => {
+        if (new URL(request.url).searchParams.get('commit') === 'c2') await held.promise
+      }),
+    )
+    renderPage(`${ONE_EACH}&max_pvalue=0.05`)
+    const user = userEvent.setup()
+    const filter = async () => {
+      await user.click(screen.getByRole('button', { name: /^Filters/ }))
+      return screen.getByRole('checkbox', { name: 'P-value at most' })
+    }
+    const reason = /^Disabled: a p-value needs at least 2 selected runs on each side\. Leaves/
+
+    await waitFor(() => expect(runBox('1', 'A')).toBeChecked())
+    expect(await filter()).toHaveAccessibleDescription(reason)
+    await user.keyboard('{Escape}')
+
+    held.open()
+    expect(await listedTests()).toEqual(['up', 'down'])
+    // With no run selected on side B, nothing is known of its runs either.
+    await user.click(runBox('3', 'B'))
+    expect(await filter()).toHaveAccessibleDescription(reason)
   })
 })
 
@@ -427,7 +534,7 @@ describe('the filters (CP1)', () => {
     explains(
       'P-value at most',
       filter('P-value at most'),
-      /is above this, and those without one: with fewer than 2 runs on a side, or a run's value/,
+      /or of the samples when every selected run declares them independent, is above this/,
     )
     explains('Absolute at least', filter('Absolute at least'), /both below this in absolute value/)
   })
@@ -473,6 +580,121 @@ describe('the filters (CP1)', () => {
     expect(threshold).toBeDisabled()
     expect(threshold).toHaveValue('0.05')
     expect(screen.getByRole('checkbox', { name: 'P-value at most' })).toBeEnabled()
+  })
+})
+
+describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
+  it('classifies each test from the sign of its Delta, zero baselines included', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&margin=50`)
+
+    const rows = await comparison()
+    const statuses = Object.fromEntries(
+      rows.map((row) => [row.split(' | ')[0], row.split(' | ').at(-1)]),
+    )
+    expect(statuses).toEqual({
+      // Over same, up and down: 4 × 101 × 99 is below 4 × 100 × 100.
+      Geomean: 'Improved',
+      same: 'Unchanged',
+      up: 'Regressed',
+      down: 'Improved',
+      appeared: 'Regressed',
+      gone: 'Improved',
+      zero: 'Unchanged',
+      only: 'N/A',
+    })
+    expect(rows.find((row) => row.startsWith('appeared |'))).toBe(
+      'appeared | 0 | 5 | 5 | +∞% | N/A | Regressed',
+    )
+    expect(statusTitle('up')).toBe('Compared exactly: the metric is deterministic')
+    expect(statusTitle('appeared')).toBe('Compared exactly: the metric is deterministic')
+    expect(summary()).toEqual([
+      'Improved 2 (33.3%)',
+      'Regressed 2 (33.3%)',
+      'Unchanged 2 (33.3%)',
+      'Inconclusive 0 (0%)',
+      'Only in A 0',
+      'Only in B 1',
+      'Zero baseline 0',
+    ])
+  })
+
+  it('disables what does not apply, saying why, and keeps it, in the URL too', async () => {
+    mockWorld(EXACT)
+    const settings = '&margin=10&confidence=95&hide_inconclusive=true&max_pvalue=0.05'
+    renderPage(`${COMPARED}${settings}`)
+    await comparison()
+
+    const disabled = (control: HTMLElement, reason: RegExp) => {
+      expect(control).toBeDisabled()
+      expect(control).toHaveAccessibleDescription(reason)
+    }
+    disabled(screen.getByRole('textbox', { name: 'Margin' }), /^Disabled: .* without a margin\./)
+    disabled(
+      screen.getByRole('button', { name: / Confidence$/ }),
+      /^Disabled: .* without confidence intervals\./,
+    )
+    const hide = screen.getByRole('checkbox', { name: 'Hide inconclusive' })
+    disabled(hide, /^Disabled: no test of a deterministic metric is inconclusive\.$/)
+    expect(hide).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Margin' })).toHaveValue('10')
+    // The P-value filter does not apply, and is not counted.
+    expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent(/^Filters ▾$/)
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Filters/ }))
+    const filter = screen.getByRole('checkbox', { name: 'P-value at most' })
+    disabled(filter, /^Disabled: .* without p-values\./)
+    expect(filter).toBeChecked()
+    expect(query()).toMatchObject({
+      margin: ['10'],
+      confidence: ['95'],
+      hide_inconclusive: ['true'],
+      max_pvalue: ['0.05'],
+    })
+  })
+
+  it('says why the margin is disabled on hover, over text that is not a number too', async () => {
+    const codeSize = metric('code_size', { display_name: 'Code Size', deterministic: true })
+    mockWorld({ ...CLASSIFIED, suites: [{ ...SUITE, metrics: [...SUITE.metrics, codeSize] }] })
+    renderPage(COMPARED)
+    await comparison()
+    const margin = screen.getByRole('textbox', { name: 'Margin' })
+    await userEvent.setup().type(margin, 'abc')
+    expect(margin).toHaveAttribute('title', 'A number at least 0.')
+
+    await pickOption('Metric', 'Code Size')
+    await waitFor(() => expect(margin).toBeDisabled())
+    expect(margin).toHaveAttribute('title', expect.stringMatching(/^Disabled: .* without a margin\./))
+  })
+
+  it('counts a zero baseline as an infinite |Delta %|, unless nothing changed', async () => {
+    mockWorld(EXACT)
+    renderPage(`${COMPARED}&min_delta_pct=50`)
+
+    expect((await listedTests()).sort()).toEqual(['appeared', 'gone', 'only'])
+  })
+
+  it("uses the CI when only one side's suite marks the metric deterministic", async () => {
+    // `other` declares libcxx's metric, but not as deterministic.
+    mockWorld(EXACT)
+    renderPage(COMPARED.replace('suite_b=libcxx', 'suite_b=other'))
+
+    const rows = await comparison()
+    const statuses = new Set(rows.slice(1).map((row) => row.split(' | ').at(-1)))
+    // With 1 run on side B, no test has an interval.
+    expect([...statuses].sort()).toEqual(['Inconclusive', 'N/A'])
+    expect(statusTitle('up')).toMatch(/^Only 1 run on side B/)
+    expect(screen.getByRole('textbox', { name: 'Margin' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: / Confidence$/ })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Hide inconclusive' })).toBeEnabled()
+  })
+
+  it('says only "unchanged" when the hide checkboxes leave no row', async () => {
+    mockWorld(EXACT)
+    renderPage(
+      `${COMPARED}&test_filter=^(same|zero)$&test_filter_regex=true` +
+        '&hide_unchanged=true&hide_inconclusive=true',
+    )
+    expect(await screen.findByText('Every matching test is unchanged.')).toBeInTheDocument()
   })
 })
 

@@ -9,7 +9,7 @@ import { useRangeSelection } from '../../components/range-selection'
 import type { TableSort } from '../../components/table-sort'
 import { useTextFilter } from '../../components/use-text-filter'
 import { compareStrings } from '../../format'
-import { comparisonCsv, sortComparison, tableColumns } from './columns'
+import { comparisonCsv, offeredKeys, sortComparison, tableColumns } from './columns'
 import type { TableView } from './compare-table'
 import { geomeanRow, passesFilters, summaryCounts, type ComparisonRow } from './comparison'
 import {
@@ -31,7 +31,7 @@ const testOf = (row: ComparisonRow) => row.test
  * page of each test that has a profile on both sides, `links`.
  */
 export function useComparisonTable(
-  { tests, rows, pValues, biggerIsBetter }: Comparison,
+  { tests, rows, exact, pValues, biggerIsBetter }: Comparison,
   settings: Settings,
   update: (changes: Partial<Settings>) => void,
   links: ReadonlyMap<string, string>,
@@ -56,8 +56,10 @@ export function useComparisonTable(
     [named, filtering, deltaPct, pValue, abs],
   )
   // The rows the table shows: those, without the unchanged and the inconclusive ones when they are
-  // hidden, which the table does not count either.
-  const { hide_unchanged: hideUnchanged, hide_inconclusive: hideInconclusive } = settings
+  // hidden, which the table does not count either. "Hide inconclusive" does not apply to an exact
+  // comparison (CP1), whose empty table then says nothing of inconclusive tests.
+  const hideUnchanged = settings.hide_unchanged
+  const hideInconclusive = settings.hide_inconclusive && !exact
   const kept = useCallback(
     ({ status }: ComparisonRow) =>
       !(hideUnchanged && status === 'unchanged') &&
@@ -68,11 +70,15 @@ export function useComparisonTable(
   const total = useMemo(() => rows.filter(kept).length, [rows, kept])
   const counts = useMemo(() => summaryCounts(matching), [matching])
 
+  // The optional columns chosen that the metric offers (CP2).
   const confidence = confidenceOf(settings)
-  const columns = useMemo(
-    () => tableColumns(settings.columns, confidence),
-    [settings.columns, confidence],
-  )
+  const columns = useMemo(() => {
+    const offered = offeredKeys(exact)
+    return tableColumns(
+      settings.columns.filter((key) => offered.includes(key)),
+      confidence,
+    )
+  }, [settings.columns, exact, confidence])
 
   // The table's rows, in the order they are sorted in, which a range selected with Shift follows.
   // A sort by a column that is not shown is the default one, and is dropped from the URL (CP7).
@@ -100,8 +106,8 @@ export function useComparisonTable(
   )
   const { margin } = settings
   const geomean = useMemo(
-    () => geomeanRow(compared, { biggerIsBetter, margin }),
-    [compared, biggerIsBetter, margin],
+    () => geomeanRow(compared, { biggerIsBetter, margin }, exact),
+    [compared, biggerIsBetter, margin, exact],
   )
   // The same, in no particular order, for the chart, which sorts them its own way: sorting the
   // table by another column leaves it as it is.

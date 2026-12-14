@@ -7,9 +7,11 @@
  *    samples.
  * 2. `runValues`: each run's value of each test, with the sample aggregation.
  * 3. `sideValues`: a side's value of each test, from its runs' values, with the run aggregation.
- * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides' runs'
- *    values, with its confidence interval at the confidence chosen (see `changeOf`).
- * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen.
+ * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides'
+ *    replicates (see `ReplicateKind`), with its confidence interval at the confidence chosen (see
+ *    `changeOf`), unless the comparison is exact (CP2 "Exact comparison").
+ * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen, or
+ *    from the sign of Delta for a test compared exactly.
  */
 
 import { aggregate, mean, type Aggregation } from '../../aggregation'
@@ -201,18 +203,19 @@ export function criticalT(confidence: number, df: number): number {
   return Math.sqrt((df * (1 - x)) / x)
 }
 
-/** How many runs with a value each side needs for a test's change to have an interval. */
-export const MIN_RUNS = 2
+/** How many replicates each side needs for a test's change to have an interval. */
+export const MIN_REPLICATES = 2
 
 /**
- * Why a test's change has no confidence interval (CP2 "Status classification"): a run's value that
- * is not positive, which has no logarithm, or fewer than 2 runs on side A, on side B or on both.
+ * Why a test's change has no confidence interval (CP2 "Status classification"): a replicate that
+ * is not positive, which has no logarithm, or fewer than 2 replicates on side A, on side B or on
+ * both.
  */
-export type NoInterval = { kind: 'nonPositive' } | { kind: 'runs'; sides: 'A' | 'B' | 'both' }
+export type NoInterval = { kind: 'nonPositive' } | { kind: 'tooFew'; sides: 'A' | 'B' | 'both' }
 
 /**
  * The confidence interval of a test's change (CP2 "Computation Reference"), as the logarithms of
- * the ratio B / A: its estimate, the ratio of the geometric means of the two sides' runs' values,
+ * the ratio B / A: its estimate, the ratio of the geometric means of the two sides' replicates,
  * and its bounds.
  */
 export interface Interval {
@@ -229,22 +232,32 @@ export interface Interval {
   pValue: number
 }
 
-/** A test's change: its confidence interval, or why it has none. */
-export type Change = Interval | NoInterval
+/**
+ * The change of a test compared exactly (CP2 "Exact comparison"): from the sign of its Delta,
+ * rather than from a confidence interval.
+ */
+export interface Exact {
+  kind: 'exact'
+}
+
+const EXACT: Exact = { kind: 'exact' }
+
+/** A test's change: its confidence interval, or why it has none, or that it is compared exactly. */
+export type Change = Interval | NoInterval | Exact
 
 /**
- * The change between `a` and `b`, two sides' runs' values for a test, with its confidence interval
- * at `confidence`, a percentage, from Welch's t-test between their logarithms (CP2 "Computation
- * Reference"), unless a value is not positive, or a side has fewer than 2 of them, checked in this
- * order.
+ * The change between `a` and `b`, two sides' replicates of a test, with its confidence interval at
+ * `confidence`, a percentage, from Welch's t-test between their logarithms (CP2 "Computation
+ * Reference"), unless a replicate is not positive, or a side has fewer than 2 of them, checked in
+ * this order.
  */
 export function changeOf(a: readonly number[], b: readonly number[], confidence: number): Change {
   if (a.some((value) => !(value > 0)) || b.some((value) => !(value > 0))) {
     return { kind: 'nonPositive' }
   }
-  if (a.length < MIN_RUNS || b.length < MIN_RUNS) {
-    const sides = a.length < MIN_RUNS ? (b.length < MIN_RUNS ? 'both' : 'A') : 'B'
-    return { kind: 'runs', sides }
+  if (a.length < MIN_REPLICATES || b.length < MIN_REPLICATES) {
+    const sides = a.length < MIN_REPLICATES ? (b.length < MIN_REPLICATES ? 'both' : 'A') : 'B'
+    return { kind: 'tooFew', sides }
   }
   const logA = a.map(Math.log)
   const logB = b.map(Math.log)
@@ -327,15 +340,53 @@ export function sideValues(perRun: RunValues, runAgg: Aggregation): Map<string, 
   return values
 }
 
-/** The change of each test, at `confidence`, a percentage, from its runs' values on each side. */
+/**
+ * What the replicates of a comparison are (CP2 "Replicates"), which its confidence intervals come
+ * from: the samples, when both sides have selected runs and every one declares its samples
+ * independent, or else the runs' values, `runsSomeIndependent` while some of those runs do declare
+ * it, for the page to say why the samples are not used.
+ */
+export type ReplicateKind = 'samples' | 'runs' | 'runsSomeIndependent'
+
+/**
+ * What the replicates are, given whether each run sides `a` and `b` have selected declares its
+ * samples independent: the runs' values while a side has none, as before it lists its runs
+ * (AR2 "State").
+ */
+export function replicateKind(a: readonly boolean[], b: readonly boolean[]): ReplicateKind {
+  if (a.length === 0 || b.length === 0) return 'runs'
+  const independent = [...a, ...b]
+  if (independent.every(Boolean)) return 'samples'
+  return independent.some(Boolean) ? 'runsSomeIndependent' : 'runs'
+}
+
+/** A side's replicates of each test, of the tests it has a value of. */
+export type Replicates = ReadonlyMap<string, readonly number[]>
+
+/**
+ * A side's replicates of each test when they are samples (CP2 "Replicates"): its samples, across
+ * its runs. Otherwise, they are its runs' values (see `runValues`).
+ */
+export function sampleReplicates(side: SideSamples): Replicates {
+  return new Map([...side].map(([test, ofRuns]) => [test, ofRuns.flat()]))
+}
+
+/**
+ * The change of each test, at `confidence`, a percentage, from its replicates on each side, or, in
+ * an `exact` comparison, that it is compared exactly.
+ */
 export function changes(
   tests: readonly ComparedTest[],
-  a: RunValues,
-  b: RunValues,
+  a: Replicates,
+  b: Replicates,
   confidence: number,
+  exact: boolean,
 ): Map<string, Change> {
   return new Map(
-    tests.map(({ test }) => [test, changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence)]),
+    tests.map(({ test }) => [
+      test,
+      exact ? EXACT : changeOf(a.get(test) ?? [], b.get(test) ?? [], confidence),
+    ]),
   )
 }
 
@@ -347,11 +398,24 @@ export const STATUSES = [...COMPARABLE, 'na'] as const
 
 export type Status = (typeof STATUSES)[number]
 
-/** The status of a test whose sides can be compared, from its change (CP2). */
-export function statusOf(change: Change, margin: number, biggerIsBetter: boolean): Status {
+/**
+ * The status of a test whose sides can be compared, from its interval, or its lack of one (CP2
+ * "Status classification").
+ */
+export function statusOf(
+  change: Interval | NoInterval,
+  margin: number,
+  biggerIsBetter: boolean,
+): Status {
   return change.kind === 'interval'
     ? statusOfBounds(change, { margin, biggerIsBetter })
     : 'inconclusive'
+}
+
+/** The status of a change compared exactly, from the sign of its Delta (CP2 "Exact comparison"). */
+function statusOfDelta(delta: number, biggerIsBetter: boolean): Status {
+  if (delta === 0) return 'unchanged'
+  return delta > 0 === biggerIsBetter ? 'improved' : 'regressed'
 }
 
 /**
@@ -360,7 +424,7 @@ export function statusOf(change: Change, margin: number, biggerIsBetter: boolean
  */
 function statusOfBounds(
   { low, high }: { low: number; high: number },
-  { margin, biggerIsBetter }: RowOptions,
+  { margin, biggerIsBetter }: Classifying,
 ): Status {
   // The margin's band, [1 / (1 + m), 1 + m], is symmetric around 0 in log space.
   const edge = Math.log1p(margin / 100)
@@ -385,10 +449,12 @@ type ValueRow = { test: string } & Omit<Values, 'status'>
 
 /** A row of the comparison table. */
 export interface ComparisonRow extends ComparedTest, Values {
-  /** The test's change, from its runs' values, whatever its status. */
+  /** The test's change, from its replicates, whatever its status. */
   change: Change
   /** The margin, as a percentage, its status was classified against, which its tooltip names. */
   margin: number
+  /** What its change's replicates are, which its tooltip names (CP2 "Replicates"). */
+  replicates: ReplicateKind
 }
 
 /** How `a` and `b`, each side's value of a test, differ (CP2 "Per-test derived columns"). */
@@ -398,18 +464,25 @@ function derive(
 ): Pick<Values, 'delta' | 'deltaPct' | 'ratio'> {
   if (a === null || b === null) return { delta: null, deltaPct: null, ratio: null }
   const delta = b - a
-  if (a === 0) return { delta, deltaPct: null, ratio: null }
-  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline.
-  return { delta, deltaPct: (delta / Math.abs(a)) * 100, ratio: b / a }
+  // Over |a|, so that Delta % has the sign of Delta, even with a negative baseline, and is infinite
+  // from a zero one, unless Delta is 0 too.
+  const deltaPct = delta === 0 ? 0 : (delta / Math.abs(a)) * 100
+  return { delta, deltaPct, ratio: a === 0 ? null : b / a }
 }
 
 /** The values of a row that has nothing to compare: N/A throughout. */
 const NOTHING: Values = { a: null, b: null, delta: null, deltaPct: null, ratio: null, status: 'na' }
 
-export interface RowOptions {
+/** How a status is classified. */
+export interface Classifying {
   biggerIsBetter: boolean
   /** The margin, as a percentage (CP1). */
   margin: number
+}
+
+export interface RowOptions extends Classifying {
+  /** What the changes' replicates are. */
+  replicates: ReplicateKind
 }
 
 /** `test`, with each side's value of it (see `sideValues`), and how they differ. */
@@ -424,22 +497,38 @@ export function valueRow(
 }
 
 /**
+ * The status of `row`, a test with `change` (CP2): N/A when a side has no value, from the sign of
+ * its Delta when it is compared exactly, and otherwise from its interval, unless the baseline is 0,
+ * which makes it N/A.
+ */
+function statusOfRow(
+  { delta, ratio }: ValueRow,
+  change: Change,
+  { biggerIsBetter, margin }: Classifying,
+): Status {
+  if (delta === null) return 'na'
+  if (change.kind === 'exact') return statusOfDelta(delta, biggerIsBetter)
+  if (ratio === null) return 'na'
+  return statusOf(change, margin, biggerIsBetter)
+}
+
+/**
  * The rows of `tests`, from each side's values (see `sideValues`) and each test's change (see
- * `changes`). A test's status is N/A when a side has no value or the baseline is 0, and comes from
- * its change otherwise.
+ * `changes`), each with its status (see `statusOfRow`).
  */
 export function compareRows(
   tests: readonly ComparedTest[],
   valuesA: ReadonlyMap<string, number>,
   valuesB: ReadonlyMap<string, number>,
   changesOf: ReadonlyMap<string, Change>,
-  { biggerIsBetter, margin }: RowOptions,
+  options: RowOptions,
 ): ComparisonRow[] {
   return tests.map((test) => {
     const row = valueRow(test.test, valuesA, valuesB)
     const change = changesOf.get(test.test)!
-    const status = row.ratio === null ? 'na' : statusOf(change, margin, biggerIsBetter)
-    return { ...test, ...row, status, change, margin }
+    const status = statusOfRow(row, change, options)
+    const { margin, replicates } = options
+    return { ...test, ...row, status, change, margin, replicates }
   })
 }
 
@@ -472,11 +561,13 @@ function geomean(values: readonly number[]): number {
 /**
  * The geomean summary row of `rows`, the compared rows (CP2): over those where both sides have a
  * value and neither is 0. Its status is that of its Ratio, a point, against the margin, as
- * `options` hold them. With no such row, every value is null and the status N/A.
+ * `options` hold them, or, in an `exact` comparison, that of the sign of its Delta. With no
+ * such row, every value is null and the status N/A.
  */
 export function geomeanRow(
   rows: readonly Values[],
-  options: RowOptions,
+  options: Classifying,
+  exact: boolean,
 ): Values {
   const pairs: [number, number][] = []
   for (const { a, b } of rows) {
@@ -488,7 +579,11 @@ export function geomeanRow(
   // Over the same tests, the geomean of the ratios is that of B over that of A.
   const derived = derive(a, b)
   const log = Math.log(derived.ratio!)
-  return { a, b, ...derived, status: statusOfBounds({ low: log, high: log }, options) }
+  // Changes that cancel out may leave a Delta that only rounding makes other than 0.
+  const status = exact
+    ? statusOfDelta(derived.delta!, options.biggerIsBetter)
+    : statusOfBounds({ low: log, high: log }, options)
+  return { a, b, ...derived, status }
 }
 
 /** The categories of the summary bar (CP4), in the order it shows them. */

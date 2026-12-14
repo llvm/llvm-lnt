@@ -122,6 +122,7 @@ describe('the Run Detail page', () => {
       run: () =>
         HttpResponse.json({
           ...RUN,
+          independent_samples: true,
           run_parameters: { target: 'x86_64', build: { opt: 'O3' }, jobs: 8 },
         }),
     })
@@ -134,6 +135,7 @@ describe('the Run Detail page', () => {
         ['Commit', 'r100 (v1)'],
         ['Measured', '2026-08-25, 2:02:17 PM'],
         ['Submitted', '2026-08-25, 2:22:41 PM'],
+        ['Independent samples', 'Yes'],
         ['build', '{"opt":"O3"}'],
         ['jobs', '8'],
         ['target', 'x86_64'],

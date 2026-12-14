@@ -326,6 +326,8 @@ def _derive_schema(mirrored: MirroredSuite, target_suite: str,
             # A Status metric holds codes rather than quantities, so only a
             # Real metric is worth a trend on v5's Dashboard.
             'dashboard': v5_type == 'real',
+            # v4 has no notion of a deterministic metric.
+            'deterministic': False,
         })
 
     declared = [f.get('name')

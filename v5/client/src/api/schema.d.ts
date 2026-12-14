@@ -2150,6 +2150,7 @@ export interface components {
          * @example {
          *       "bigger_is_better": false,
          *       "dashboard": true,
+         *       "deterministic": false,
          *       "display_name": "Execution Time",
          *       "name": "execution_time",
          *       "type": "real",
@@ -2191,6 +2192,12 @@ export interface components {
              * @default false
              */
             dashboard: boolean;
+            /**
+             * Deterministic
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Only `real` and `integer` metrics can be deterministic.
+             * @default false
+             */
+            deterministic: boolean;
         };
         /**
          * MetricChanges
@@ -2227,6 +2234,7 @@ export interface components {
          * @example {
          *       "bigger_is_better": false,
          *       "dashboard": true,
+         *       "deterministic": false,
          *       "display_name": "Execution Time",
          *       "name": "execution_time",
          *       "type": "real",
@@ -2268,6 +2276,12 @@ export interface components {
              * @default false
              */
             dashboard?: boolean;
+            /**
+             * Deterministic
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Only `real` and `integer` metrics can be deterministic.
+             * @default false
+             */
+            deterministic?: boolean;
         };
         /**
          * MetricUpdate
@@ -2305,6 +2319,11 @@ export interface components {
              * @description Whether the web UI's Dashboard shows this metric. Can't be null.
              */
             dashboard?: boolean;
+            /**
+             * Deterministic
+             * @description Whether measuring a test again at the same commit, on the same machine, gives the same value, as for a code size, so that the web UI compares its values exactly, even from a single run. Can't be null.
+             */
+            deterministic?: boolean;
         };
         /**
          * PageCursor
@@ -2497,6 +2516,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Execution Time",
          *               "name": "execution_time",
          *               "type": "real",
@@ -2506,6 +2526,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Instructions Retired",
          *               "name": "instructions",
          *               "type": "real",
@@ -2515,6 +2536,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Maximum Resident Set Size",
          *               "name": "max_rss",
          *               "type": "real",
@@ -2524,6 +2546,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Cycles Elapsed",
          *               "name": "cycles",
          *               "type": "real",
@@ -2533,6 +2556,7 @@ export interface components {
          *             {
          *               "bigger_is_better": false,
          *               "dashboard": true,
+         *               "deterministic": false,
          *               "display_name": "Peak Memory Footprint",
          *               "name": "peak_memory",
          *               "type": "real",
@@ -2690,7 +2714,7 @@ export interface components {
             bug?: string | null;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes?: string | null;
@@ -2766,7 +2790,7 @@ export interface components {
             created_at: string;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes: string | null;
@@ -2853,7 +2877,7 @@ export interface components {
             bug?: string | null;
             /**
              * Notes
-             * @description Notes from the investigation, such as A/B results or bisection findings. Null if there are none. Not included in the regression list.
+             * @description Notes from the investigation, such as A/B results or bisection findings, which the web UI renders as GitHub Flavored Markdown. Null if there are none. Not included in the regression list.
              * @example Bisected to the commit. Only the 8-element case regressed, by about 15%.
              */
             notes?: string | null;
@@ -3059,6 +3083,11 @@ export interface components {
              * @example 2026-08-14T02:41:12Z
              */
             measured_at: string;
+            /**
+             * Independent Samples
+             * @description Whether the run's submission declared its samples independent of each other, so that they vary as much as separate runs would.
+             */
+            independent_samples: boolean;
         };
         /**
          * RunCursorPage
@@ -3108,6 +3137,11 @@ export interface components {
              * @example 2026-08-14T02:41:12Z
              */
             measured_at: string;
+            /**
+             * Independent Samples
+             * @description Whether the run's submission declared its samples independent of each other, so that they vary as much as separate runs would.
+             */
+            independent_samples: boolean;
             /**
              * Run Parameters
              * @description The `run_parameters` the run was submitted with. Empty if there were none.
@@ -3189,6 +3223,12 @@ export interface components {
             run_parameters?: {
                 [key: string]: unknown;
             };
+            /**
+             * Independent Samples
+             * @description Whether the samples of each test in this run were measured independently of each other, so that they vary as much as separate runs would, as when each repetition runs in a process of its own. Set it only when that is true: the web UI's Compare page then computes confidence intervals from the samples rather than from the runs, so one run per side is enough. Defaults to false.
+             * @default false
+             */
+            independent_samples?: boolean;
             /**
              * Tests
              * @description The results, with at most one entry per test. Can be empty, but is required.
@@ -3349,6 +3389,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Execution Time",
          *           "name": "execution_time",
          *           "type": "real",
@@ -3358,6 +3399,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Instructions Retired",
          *           "name": "instructions",
          *           "type": "real",
@@ -3367,6 +3409,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Maximum Resident Set Size",
          *           "name": "max_rss",
          *           "type": "real",
@@ -3376,6 +3419,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Cycles Elapsed",
          *           "name": "cycles",
          *           "type": "real",
@@ -3385,6 +3429,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Peak Memory Footprint",
          *           "name": "peak_memory",
          *           "type": "real",
@@ -3504,6 +3549,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Execution Time",
          *           "name": "execution_time",
          *           "type": "real",
@@ -3513,6 +3559,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Instructions Retired",
          *           "name": "instructions",
          *           "type": "real",
@@ -3522,6 +3569,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Maximum Resident Set Size",
          *           "name": "max_rss",
          *           "type": "real",
@@ -3531,6 +3579,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Cycles Elapsed",
          *           "name": "cycles",
          *           "type": "real",
@@ -3540,6 +3589,7 @@ export interface components {
          *         {
          *           "bigger_is_better": false,
          *           "dashboard": true,
+         *           "deterministic": false,
          *           "display_name": "Peak Memory Footprint",
          *           "name": "peak_memory",
          *           "type": "real",

@@ -68,10 +68,16 @@ Each side has its own controls:
 - **Runs**: a checkbox list of the selected machine's runs at the selected
   commit, in the order they were measured, in a box of its own that scrolls
   when they are many. Each run shows its measurement time and its shortened UUID
-  linking to its Run Detail page. Every run is selected when a commit is
-  picked, unless the URL names some of them (see CP7). Rows are selected one at
-  a time, a range at a time with Shift, or all at once from the header (see
-  AR10). Before a commit is selected, the list says "Select a commit first".
+  linking to its Run Detail page. A run that declares its samples independent
+  (see O1) carries a small grey `independent samples` badge after its UUID,
+  which explains on hover what that changes (see CP2 "Replicates"), and which
+  assistive technology reads as part of the name of the run's checkbox. When
+  every run listed declares it, the list's heading carries the badge instead,
+  once, after `Runs`, as part of the name of the header's checkbox. Every run is
+  selected when a commit is picked, unless the URL names some of them (see
+  CP7). Rows are selected one at a time, a range at a time with Shift, or all
+  at once from the header (see AR10). Before a commit is selected, the list says
+  "Select a commit first".
 
 Each side's controls span its box, and the two sides share the width equally,
 so that nothing moves as a side's selections change, such as when its runs are
@@ -129,10 +135,14 @@ Global controls, shared by both sides:
     the value.
   - **P-value at most** (0.05 by default, between 0 and 1): the test's p-value
     (see CP2 "Computation Reference") is at most the value. A test without a
-    p-value fails it. While a side has fewer than 2 selected runs, no test can
-    have one: the filter's checkbox and value are then disabled, saying why on
-    hover and to assistive technology, and the filter does not apply. It keeps
-    its setting, in the URL too.
+    p-value fails it. While the replicates are the runs' values (see CP2
+    "Replicates") and a side has fewer than 2 selected runs, or while the
+    comparison is exact (see CP2 "Exact comparison"), no test can have one:
+    the filter's checkbox and value are then disabled, saying why on hover and
+    to assistive technology, and the filter does not apply. When both sides
+    have selected runs, some of which declare their samples independent, the
+    reason also says that not every one does. The filter keeps its setting, in
+    the URL too.
   - **Absolute at least** (0 by default, at least 0): max(|Value A|,
     |Value B|), in the metric's unit, is at least the value. For measurements
     too small to be meaningful.
@@ -140,6 +150,10 @@ Global controls, shared by both sides:
   A test passes the filters when it passes every one that applies. A test whose
   status is N/A passes every filter. The filters never change a test's status:
   they only narrow the tests looked at (see CP2 "Rows" and CP4).
+
+While the comparison is exact (see CP2 "Exact comparison"), Margin,
+Confidence and "Hide inconclusive" do not apply. They are disabled, saying why
+on hover and to assistive technology, and keep their settings, in the URL too.
 
 The labels of the margin, the confidence and each filter have a help tooltip
 saying what they do. The margin and the filters' values are typed. A value is
@@ -206,10 +220,19 @@ all use these rows.
 - **Status tooltip**: a test's status, unless N/A, gives on hover the bounds of
   its confidence interval, as the CI column shows them, and what they do
   against the margin, as in `90% CI is [-1.20%, +7.60%]: may or may not exceed
-  the 5% margin` (`over` for improved and regressed, `under` for unchanged);
-  or why there is none: `Only 1 run on side A: a CI needs at least 2 runs on
-  each side` (or side B, or each side), or that a run's value is 0 or negative,
-  which it says when both apply. The geomean summary row's status has no
+  the 5% margin` (`over` for improved and regressed, `under` for unchanged),
+  with `from samples` after the bounds when the replicates are samples (see
+  "Replicates"): `90% CI is [-1.20%, +7.60%] from samples: ...`. Or it says why
+  there is none: `Only 1 run on side A: a CI needs at least 2 runs on each
+  side` (or side B, or each side), or that a run's value is 0 or negative,
+  which it says when both apply. When the replicates are samples, these say
+  `sample` instead of `run`, as in `Only 1 sample on side A: a CI needs at
+  least 2 samples on each side`. When they are the runs' values while some
+  selected run declares its samples independent, too few runs is followed by
+  why the samples are not used: `Only 1 run on side A: a CI needs at least 2
+  runs on each side, since not every selected run declares its samples
+  independent`. In an exact comparison, it says so instead: `Compared exactly:
+  the metric is deterministic`. The geomean summary row's status has no
   tooltip.
 - **Sample count tooltips**: Value A and Value B have a tooltip saying how many
   samples and runs the value was computed from, e.g. "6 samples across 2
@@ -230,8 +253,9 @@ all use these rows.
   Delta, Delta %, Ratio, the optional columns shown, and Status, except that
   the CI column is written as three: `CI estimate %`, then `{c}% CI low %` and
   `{c}% CI high %`, where `{c}` is the confidence level, each a percentage
-  change. Numbers are written at full precision, a CI bound too large to be
-  represented as `Infinity`, and an N/A cell is left empty.
+  change. Numbers are written at full precision, an infinite Delta % or a CI
+  bound too large to be represented as `Infinity` or `-Infinity`, and an N/A
+  cell is left empty.
   The button briefly shows whether the copy succeeded. It is hidden when there
   is no compared row.
 - **Optional columns**: a "Columns" button on the summary message row opens a
@@ -252,13 +276,16 @@ all use these rows.
   The statistics from Samples to CV % are computed over the side's samples for
   the test (see Computation Reference), from all its selected runs together,
   before any aggregation: the sample and run aggregation settings do not affect
-  them. The CI and the p-value come from the runs' values (see Computation
-  Reference). A line above the Columns menu's items says so. A CI is shown as its
-  estimate followed by its bounds in brackets, each a percentage change shown as
-  Delta % is, as in `+58.12% [-16.03%, +197.40%]`. A bound too large to be
-  represented is shown as `+∞%`. A CI sorts by its estimate. A p-value is shown
-  as AR6 shows a measured `real` value, so a tiny one in exponent notation
-  (`2.012e-29`).
+  them. The CI and the p-value come from the replicates (see "Replicates"). A
+  line above the Columns menu's items says so, and whether the replicates are
+  the runs' values or the samples. An exact comparison has neither (see "Exact
+  comparison"): the menu then leaves them out, and its line says so instead,
+  and the table does not show them, even while `columns` holds them (see
+  CP7). A CI is shown as its estimate followed by its
+  bounds in brackets, each a percentage change shown as Delta % is, as in
+  `+58.12% [-16.03%, +197.40%]`. A bound too large to be represented is shown
+  as `+∞%`. A CI sorts by its estimate. A p-value is shown as AR6 shows a
+  measured `real` value, so a tiny one in exponent notation (`2.012e-29`).
 
   A per-side statistic adds an A and a B column. Optional columns sit between
   Ratio and Status, in the order above, A before B. They are empty on the
@@ -297,11 +324,11 @@ for a test is left out of that test's run aggregation.
 
 **Per-test derived columns** (given `vA`, `vB` as defined above):
 
-| Quantity   | Formula                    | Domain                           |
-|------------|----------------------------|----------------------------------|
-| Delta      | `vB - vA`                  | always defined                   |
-| Delta %    | `(vB - vA) / \|vA\| * 100` | undefined (N/A) when `vA = 0`    |
-| Ratio      | `vB / vA`                  | undefined (N/A) when `vA = 0`    |
+| Quantity | Formula                    | Domain                                                                               |
+|----------|----------------------------|--------------------------------------------------------------------------------------|
+| Delta    | `vB - vA`                  | always defined                                                                       |
+| Delta %  | `(vB - vA) / \|vA\| * 100` | always defined: when `vA = 0`, infinite with the sign of Delta, or 0 if `vB = 0` too |
+| Ratio    | `vB / vA`                  | undefined (N/A) when `vA = 0`                                                        |
 
 Notes:
 - Delta % uses `|vA|` (not `vA`) in the denominator so its sign always matches
@@ -309,16 +336,31 @@ Notes:
   value, a negative baseline would flip the percentage sign.
 - For positive baselines, `Delta % = (Ratio - 1) * 100`, so Delta % and Ratio
   carry the same information in different forms.
+- An infinite Delta % is shown as `+∞%` or `-∞%`, and sorts beyond every finite
+  one.
 
 **N/A.** When a side has no value for a test, Delta, Delta %, Ratio and Status
-are N/A. When `vA = 0` (a zero baseline), Delta is computed, but Delta %, Ratio
-and Status are N/A.
+are N/A. When `vA = 0` (a zero baseline), Delta and Delta % are computed, but
+Ratio and, unless the comparison is exact (see "Exact comparison"), Status are
+N/A.
 
-**Confidence interval of the change.** The run is the independent unit: each
-side contributes its runs' values of the test (see "Aggregation pipeline"),
-`a_1..a_n` and `b_1..b_m`, rather than its samples. When `n >= 2`, `m >= 2` and
-every one of these values is positive, the change has a confidence interval,
-computed in log space with Welch's method:
+**Replicates.** A side's replicates for a test are the independent observations
+it contributes to the confidence interval of the test's change (see below).
+When both sides have selected runs, and every one of them declares its samples
+independent (see O1), they are the side's samples for the test. Otherwise,
+including while a side's runs are not listed yet (see AR2 "State"), they are
+its runs' values of the test (see "Aggregation pipeline"). This is decided once
+for the comparison, for every test. Comparing one side's runs' values with the
+other's samples would compare different quantities: with the sample
+aggregation set to `min`, for instance, a change would appear that only the
+computation makes. When the replicates are samples, the sample aggregation
+still gives Value A and Value B, but plays no part in the interval.
+
+**Confidence interval of the change.** The replicate is the independent unit:
+each side contributes its replicates for the test (see "Replicates"),
+`a_1..a_n` and `b_1..b_m`. When `n >= 2`, `m >= 2` and every one of these
+values is positive, the change has a confidence interval, computed in log space
+with Welch's method:
 
 | Quantity | Formula |
 |----------|---------|
@@ -328,27 +370,46 @@ computed in log space with Welch's method:
 | `df`     | `se⁴ / ((s_A² / n)² / (n - 1) + (s_B² / m)² / (m - 1))` (Welch-Satterthwaite) |
 | `t`      | The two-sided critical value of Student's t-distribution with `df` degrees of freedom at the confidence level `c`: the `t` for which `P(\|T\| > t) = 1 - c` |
 | Interval | `[exp(d - t * se), exp(d + t * se)]`, an interval of the ratio B / A |
-| Estimate | `exp(d)`, the ratio of the geometric means of the runs' values, which may differ from Ratio |
+| Estimate | `exp(d)`, the ratio of the geometric means of the replicates, which may differ from Ratio |
 | P-value  | The two-tailed p-value of `d / se` in Student's t-distribution with `df` degrees of freedom |
 
 When `se = 0`, neither side varies: the interval is the estimate alone, and the
 p-value is 0 when `d` is not 0, and 1 when it is. A p-value below `1 - c`
 means that the interval at `c` does not hold 1.
 
-**Status classification** (for tests whose status is not N/A). The margin `m`,
-as a fraction, gives the band `[1 / (1 + m), 1 + m]` of ratios, symmetric in
-log space, edges included:
+**Status classification** (for tests whose status is not N/A, unless the
+comparison is exact). The margin `m`, as a fraction, gives the band
+`[1 / (1 + m), 1 + m]` of ratios, symmetric in log space, edges included:
 
 | Status       | Rule |
 |--------------|------|
 | `improved`   | The interval lies entirely beyond an edge of the band, without touching it, on the side that is better given `bigger_is_better`: above `1 + m` if bigger is better, below `1 / (1 + m)` otherwise |
 | `regressed`  | Likewise, on the other side |
 | `unchanged`  | The interval lies entirely within the band |
-| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 runs with a value, or a run's value is 0 or negative |
+| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 replicates, or a replicate is 0 or negative |
 
 A margin of 0 makes this a plain significance test: a test is improved or
 regressed when its interval does not hold 1, and unchanged only when neither
 side varies and the two are equal.
+
+**Exact comparison.** A single run measures a deterministic metric (see D4)
+fully, so when the suites of both sides mark the metric `deterministic`, its
+tests are compared exactly rather than from a confidence interval, whatever the
+number of runs and whatever they declare. Otherwise, as when only one side's
+suite marks it, confidence intervals apply as above. A test's change has
+neither an interval nor a p-value, and its status comes from the sign of its
+Delta, with `bigger_is_better`:
+
+| Status       | Rule |
+|--------------|------|
+| `improved`   | Delta has the sign that is better given `bigger_is_better`: positive if bigger is better, negative otherwise |
+| `regressed`  | Delta has the other sign |
+| `unchanged`  | Delta is 0 |
+
+The margin and the confidence play no part, and no test is `inconclusive`. A
+zero baseline is compared like any other value: the status is N/A only when a
+side has no value. The status comes from the sign of Delta even when the
+metric's values do vary, which the Std dev and CV % columns show.
 
 **Geomean summary row.** Computed over the N compared rows where both sides
 have a value and both values are non-zero:
@@ -367,8 +428,9 @@ over the same N tests, the geometric mean of the ratios equals
 `Geomean B / Geomean A`.
 
 The row has no interval: its Status classifies its Ratio as an interval of a
-single point would be, so that it is never `inconclusive`. When N is 0, the row
-shows N/A throughout.
+single point would be, so that it is never `inconclusive`. In an exact
+comparison, its Status comes from the sign of its Delta instead, as a test's
+does (see "Exact comparison"). When N is 0, the row shows N/A throughout.
 
 **Chart Y-axis.** The chart plots `log2(Ratio)` = `log2(vB / vA)`. The log2
 scale makes equal multiplicative changes symmetric: a 2x speedup (ratio = 0.5)
@@ -399,9 +461,10 @@ plotted are left out (see Computation Reference).
 
 Interactivity:
 - **Hover**: tooltip showing test name, exact ratio, the values of both sides,
-  Delta %, the status with its confidence interval or why it has none, and a
-  last line saying that clicking the bar shows its details. It also highlights
-  the bar's table row (see CP5).
+  Delta %, the status with its confidence interval or why it has none, or, in
+  an exact comparison, that it was compared exactly, and a last line saying
+  that clicking the bar shows its details. It also highlights the bar's table
+  row (see CP5).
 - **Details**: clicking a bar opens a popover beside it, which behaves as a
   Graph point's does (GR11), and whose accessible name is the test name. Where
   the bar is too wide to leave room beside it, as when it is the only one, the
@@ -460,7 +523,7 @@ counts in exactly one category:
 | Inconclusive  | have Status Inconclusive                         |
 | Only in A     | have a value on side A only                      |
 | Only in B     | have a value on side B only                      |
-| Zero baseline | have a value on both sides, with a zero baseline |
+| Zero baseline | have a value on both sides, and Status N/A, as a zero baseline gives (see CP2) |
 
 Each category shows a colored dot, its label and its count. The dot is green
 for Improved, red for Regressed and amber for Inconclusive (the status colors
@@ -572,7 +635,8 @@ All selection state is encoded as query parameters for shareability:
 - `hidden_test`: the hidden tests (see CP2), present only while at most 10 tests
   are hidden. With more, the URL holds no `hidden_test` at all, and the page
   says so (see CP2 "Summary message").
-- `columns`: the keys of the optional columns shown (see CP2)
+- `columns`: the keys of the optional columns chosen (see CP2), kept while the
+  metric does not offer them
 - `sort`: the comparison table's sort column (`test`, `value_a`, `value_b`,
   `delta`, `delta_pct`, `ratio` or `status`, or the key of an optional column
   shown, suffixed with `_a` or `_b` for a per-side one), prefixed with `-` for

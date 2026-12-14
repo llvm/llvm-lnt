@@ -30,6 +30,20 @@ export function offeredMetrics(a: Suite | undefined, b: Suite | undefined): Metr
 }
 
 /**
+ * Whether the tests of the metric named `metric` are compared exactly (CP2 "Exact comparison"):
+ * whether the suites of both `a` and `b` mark it `deterministic`.
+ */
+export function comparedExactly(
+  metric: string | undefined,
+  a: Suite | undefined,
+  b: Suite | undefined,
+): boolean {
+  return [a, b].every((suite) =>
+    suite?.metrics.some((entry) => entry.name === metric && entry.deterministic),
+  )
+}
+
+/**
  * The metrics the suites of `a` and `b` offer, and among them the metric `all` selects, once it is
  * known to be offered. One the suites do not offer is dropped (AR2 "State").
  */

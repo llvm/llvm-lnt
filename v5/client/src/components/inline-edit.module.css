@@ -43,6 +43,28 @@
   font: inherit;
 }
 
+/* A field shown as a block of its own (see `heading`): its heading, with Edit beside it. */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--lnt-space-2);
+}
+
+/* Its value, set apart in a box as an info box is, which its input takes the place of. */
+.box {
+  composes: frame from './info-box.module.css';
+}
+
+/* Its input spans the block, its Save and Cancel below it. */
+.wide {
+  display: flex;
+}
+
+.wide .textarea {
+  width: 100%;
+}
+
 /* Why Save is refused for now. */
 .reason {
   color: var(--lnt-danger);
