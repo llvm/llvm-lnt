@@ -705,7 +705,7 @@ describe('the selection (GR6, GR7, GR14)', () => {
     expect(currentUrl()).toBe(`${GRAPHED}&test=a&test=b&test=c`)
   })
 
-  it("selects a row's text without toggling the test, nor clearing it on a right press", async () => {
+  it("selects a row's text without toggling the test, and keeps it on a right press", async () => {
     mockWorld()
     renderPage(GRAPHED)
     await waitFor(() => expect(listed()).toHaveLength(4))

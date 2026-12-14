@@ -20,6 +20,7 @@ import { CursorPager } from '../../components/pagination'
 import { isPlainClick } from '../../components/plain-click'
 import { StateBadge, StateChips } from '../../components/regression-state'
 import { Select } from '../../components/select'
+import { endsSelection, pressRow } from '../../components/selectable-rows'
 import { useRowConfirm } from '../../components/use-row-confirm'
 import { useServerSearch } from '../../components/use-server-search'
 import { uuidColumn } from '../../components/uuid-column'
@@ -109,13 +110,13 @@ export function RegressionsTab({ schema, search, onSearch, filters, onFilters: u
 
   // A click anywhere on a row opens the regression, except on what the row holds that does
   // something of its own (its links and its Delete button), a modified click, which AR2 "Routing"
-  // leaves to the browser, and a click that ends selecting the row's text.
+  // leaves to the browser, and a click that ends selecting the row's text (AR10).
   const openRow = (regression: Regression) => (event: MouseEvent) => {
     if (!isPlainClick(event)) return
     if ((event.target as Element).closest('a, button')) return
     // Not a click in a commit's card, which React passes up from its portal.
     if (!event.currentTarget.contains(event.target as Node)) return
-    if (window.getSelection()?.toString()) return
+    if (endsSelection()) return
     navigate(regressionPath(suite, regression.uuid))
   }
 
@@ -206,6 +207,7 @@ export function RegressionsTab({ schema, search, onSearch, filters, onFilters: u
             rowProps={(regression) => ({
               className: styles.clickable,
               onClick: openRow(regression),
+              onMouseDown: pressRow,
             })}
             confirming={(regression) => regression.uuid === deleting?.uuid}
             empty={

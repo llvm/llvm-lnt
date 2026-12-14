@@ -2,7 +2,10 @@
 
 import type { Locator, Page } from '@playwright/test'
 
-/** The middle of the left and right ends of `element`'s text in the viewport, scrolled into it. */
+/**
+ * Points in the viewport just inside the left and right ends of `element`'s text, at mid-height,
+ * once it is scrolled into view. The text must fit on one line.
+ */
 async function textEnds(element: Locator) {
   await element.scrollIntoViewIfNeeded()
   const { left, right, top, bottom } = await element.evaluate((node) => {

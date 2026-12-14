@@ -20,7 +20,7 @@ import {
   type RowSelection,
 } from '../../components/range-selection'
 import { SelectAllBox, SelectBox } from '../../components/select-box'
-import { endsSelection, pressRow } from '../../components/selectable-rows'
+import { endsSelection, pressRangeRow } from '../../components/selectable-rows'
 import { useStoreValue, ValueStore } from '../../value-store'
 import styles from './graph.module.css'
 
@@ -128,7 +128,7 @@ export function TestTable({
           rows.replace(isolateRow(rows.selected(), shown, test, rows.inverted()), test)
         }
       },
-      onMouseDown: pressRow,
+      onMouseDown: pressRangeRow,
       onMouseEnter: () => emphasis.set(test),
     }),
     [rows, shown, emphasis],

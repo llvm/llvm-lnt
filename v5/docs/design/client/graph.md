@@ -233,11 +233,11 @@ for machines), and the test name.
 A header "check all" checkbox in the table header selects or deselects all
 visible tests (tri-state over the visible tests: unchecked, indeterminate when
 some are selected, checked when all are). Clicking a row toggles its selection
-(and triggers data fetch if selecting). Shift-clicking selects a range of rows,
-and a row's text can be selected all the same, to copy the test's name (see
-AR10). Double-clicking a row isolates that test among the visible ones: it
-deselects the other visible tests. Double-clicking the only selected visible
-test selects every visible test again. None of these interactions ever changes
+(and triggers data fetch if selecting). Shift-clicking selects a range of rows
+(see AR10). A row's text can be selected, to copy the test's name, without
+toggling the row (see AR10). Double-clicking a row isolates that test among
+the visible ones: it deselects the other visible tests. Double-clicking the
+only selected visible test selects every visible test again. None of these interactions ever changes
 a test that the filter hides. Selected tests with data still loading, on any
 machine and for any metric, show a loading indicator. The chart has no legend
 of its own; the table, the machine chips (GR1) and the panels' titles serve as

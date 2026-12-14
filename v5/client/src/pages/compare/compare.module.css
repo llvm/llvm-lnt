@@ -286,7 +286,10 @@
   font-size: 0.8rem;
 }
 
-/* A test's row, which a click hides or shows (CP2). No `user-select: none`: names can be copied. */
+/*
+ * A test's row, which a click hides or shows (CP2). No `user-select: none`: its text can be
+ * selected (AR10).
+ */
 .testRow {
   cursor: pointer;
 }

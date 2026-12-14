@@ -189,7 +189,8 @@ The filters are kept in the URL, as the API names them: `state`, `machine`,
 - Delete: a per-row button, confirmed as AR16 describes.
 
 Clicking a row navigates to the regression's detail page, except on the commit and
-bug links it holds, which lead to their own targets.
+bug links it holds, which lead to their own targets. Its text can be selected
+without navigating (see AR10).
 
 The table lists regressions newest first (`sort=-created_at`), so that newly
 recorded regressions are on the first page. It looks like this:

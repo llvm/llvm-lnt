@@ -199,7 +199,7 @@ describe('hidden tests (CP2)', () => {
     expect(showBox('c')).toBeChecked()
   })
 
-  it("selects a row's text without hiding the test, nor clearing it on a right press", async () => {
+  it("selects a row's text without hiding the test, and keeps it on a right press", async () => {
     mockWorld(CHANGES)
     renderPage(COMPARED)
     await comparison()

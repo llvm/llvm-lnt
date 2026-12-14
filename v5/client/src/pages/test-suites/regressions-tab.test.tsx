@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Schemas } from '../../api/client'
 import { PERMISSION_DENIED } from '../../api/client'
 import { SEARCH_DELAY_MS } from '../../components/suggestions'
@@ -34,6 +34,7 @@ import {
 } from '../../test/page'
 import { pickOption, selectButton } from '../../test/select'
 import { server } from '../../test/server'
+import { dragAcross, selectedText } from '../../test/text-selection'
 
 type Regression = Schemas['Regression']
 
@@ -343,20 +344,36 @@ describe('the Regressions tab', () => {
     expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
   })
 
-  it('leaves a modified click on a row, or one ending a text selection, to the browser', async () => {
+  it('leaves a modified click to the browser, on a row or on a link it holds, as for a new tab', async () => {
     renderTab('', () => cursorPage([regression('a', { title: 'slow' })]))
     await table('Regressions')
     const cell = within(rowOf('slow')).getAllByRole('cell')[3]
+    const link = within(rowOf('slow')).getByRole('link', { name: 'slow' })
 
-    fireEvent.click(cell, { metaKey: true })
-    fireEvent.click(cell, { ctrlKey: true })
-    fireEvent.click(cell, { shiftKey: true })
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) {
+      fireEvent.click(cell, modifier)
+      // Neither the press nor the click is kept from the browser.
+      expect(fireEvent.mouseDown(link, modifier)).toBe(true)
+      expect(fireEvent.click(link, modifier)).toBe(true)
+    }
     fireEvent.click(cell, { button: 1 })
-    const selection = vi.spyOn(window, 'getSelection').mockReturnValue({
-      toString: () => 'slo',
-    } as Selection)
-    fireEvent.click(cell)
-    selection.mockRestore()
+
+    expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
+  })
+
+  it("selects a row's text without opening the regression, and keeps it on a right press", async () => {
+    renderTab('', () => cursorPage([regression('a', { title: 'slow' })]))
+    await table('Regressions')
+    const state = within(rowOf('slow')).getAllByRole('cell')[2]
+    const user = userEvent.setup()
+
+    await dragAcross(user, state)
+    expect(selectedText()).toBe('detected')
+    // Kept for the context menu to copy, which a Ctrl-press opens on macOS. Without user-event,
+    // which would select text on any press.
+    fireEvent.mouseDown(state, { button: 2 })
+    fireEvent.mouseDown(state, { button: 0, ctrlKey: true })
+    expect(selectedText()).toBe('detected')
 
     expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
   })
