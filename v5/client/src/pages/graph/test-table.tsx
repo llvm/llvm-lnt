@@ -56,7 +56,7 @@ interface Props {
  * filter hides included. A selected test shows its colour on the chart, and whether its data
  * is still loading. The table is the chart's legend, with the machines' chips: hovering a row
  * emphasizes the test's lines on the chart, and hovering one of them highlights its row, if it is
- * shown (GR7). The rows' text can be selected without toggling them (AR10).
+ * shown (GR7). The rows' text can be selected without toggling them (AR26).
  */
 export function TestTable({
   all,

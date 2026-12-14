@@ -255,13 +255,6 @@ among the rows shown, a click with Shift held acts as a plain click. A checkbox 
 or deselects them all if they are all selected already. It, and any other change
 to the selection than a click on a row, leaves the anchor where it is.
 
-In a list whose rows a click acts on, but whose rows' text can be selected (GR7,
-CP2, TS5), dragging across a row's text selects it, and the click that ends the
-drag does not act on the row. Any other click on a row acts on it, even one on
-text already selected. Opening the context menu on a row keeps its text
-selected, for the menu to copy. In such a list with range selection, a click
-with Shift held, or a double-click, selects no text.
-
 
 ## AR11: Invalid Input
 
@@ -690,3 +683,13 @@ empty while another branch has data. The Schema tab warns of such a
 followed by a muted `default`, while it is the default: when the list holds it.
 "No branch" and a first entry shown in its place are not marked. The closed
 control shows the branch picked without the mark.
+
+
+## AR26: Selectable Row Text
+
+In a list whose rows a click acts on, a row's text can still be selected where a
+page says so (GR7, CP2, TS5). Dragging across a row's text selects it, and the
+click that ends the drag does not act on the row. Any other click that acts on a
+row does so even on text already selected. Opening the context menu on a row
+keeps its text selected, for the menu to copy. A click with Shift held, or a
+double-click, that acts on the list selects no text.

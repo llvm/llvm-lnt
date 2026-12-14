@@ -235,17 +235,17 @@ visible tests (tri-state over the visible tests: unchecked, indeterminate when
 some are selected, checked when all are). Clicking a row toggles its selection
 (and triggers data fetch if selecting). Shift-clicking selects a range of rows
 (see AR10). A row's text can be selected, to copy the test's name, without
-toggling the row (see AR10). Double-clicking a row isolates that test among
-the visible ones: it deselects the other visible tests. Double-clicking the
-only selected visible test selects every visible test again. None of these interactions ever changes
-a test that the filter hides. Selected tests with data still loading, on any
-machine and for any metric, show a loading indicator. The chart has no legend
-of its own; the table, the machine chips (GR1) and the panels' titles serve as
-one. Bidirectional hover highlighting: hovering a table row highlights the
-corresponding chart trace(s), in every panel; hovering a chart trace
-highlights the test's row, if the filter shows it. A test's baseline lines
-(GR9) count as its traces for both. A selection of up to 10 tests is kept in
-the URL, along with the rest of the page's state (see GR14).
+toggling the row (see AR26). Double-clicking a row isolates that test among the
+visible ones: it deselects the other visible tests. Double-clicking the only
+selected visible test selects every visible test again. None of these
+interactions ever changes a test that the filter hides. Selected tests with data
+still loading, on any machine and for any metric, show a loading indicator. The
+chart has no legend of its own; the table, the machine chips (GR1) and the
+panels' titles serve as one. Bidirectional hover highlighting: hovering a table
+row highlights the corresponding chart trace(s), in every panel; hovering a
+chart trace highlights the test's row, if the filter shows it. A test's baseline
+lines (GR9) count as its traces for both. A selection of up to 10 tests is kept
+in the URL, along with the rest of the page's state (see GR14).
 
 At most 100 tests can be selected at once, including those the filter hides:
 well before that, the chart is unreadable, and the data of thousands of tests is

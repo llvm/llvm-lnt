@@ -288,7 +288,7 @@
 
 /*
  * A test's row, which a click hides or shows (CP2). No `user-select: none`: its text can be
- * selected (AR10).
+ * selected (AR26).
  */
 .testRow {
   cursor: pointer;

@@ -137,7 +137,7 @@ interface Props extends TableView {
  * they differ, the test's status and a link to its profiles, if both sides have one, sorted by any
  * column but the last, with the geomean summary row first.
  * Rows are hidden and shown with their checkboxes, a click on the row, a range at a time with Shift
- * (AR10), or all but one with a double-click. Selecting their text hides none (AR10).
+ * (AR10), or all but one with a double-click. Selecting their text hides none (AR26).
  */
 export function CompareTable({
   rows,

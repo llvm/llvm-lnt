@@ -38,6 +38,25 @@ type Regression = Schemas['Regression']
 /** How long a bug may be in its cell before it is cut short (TS5). */
 const BUG_LENGTH = 30
 
+/**
+ * Whether a click on a regression's row would open the regression: a click anywhere on the row,
+ * except a modified click, which AR2 "Routing" leaves to the browser, a click on what the row holds
+ * that does something of its own (its links and its Delete button), and a click in a commit's card,
+ * which React passes up from its portal.
+ */
+function opensRow(event: MouseEvent): boolean {
+  return (
+    isPlainClick(event) &&
+    (event.target as Element).closest('a, button') === null &&
+    event.currentTarget.contains(event.target as Node)
+  )
+}
+
+/** A press on a regression's row, which keeps the text selected unless its click would open it. */
+function pressRegressionRow(event: MouseEvent) {
+  if (opensRow(event)) pressRow(event)
+}
+
 interface Props {
   schema: Suite
   search: string
@@ -108,16 +127,10 @@ export function RegressionsTab({ schema, search, onSearch, filters, onFilters: u
     },
   })
 
-  // A click anywhere on a row opens the regression, except on what the row holds that does
-  // something of its own (its links and its Delete button), a modified click, which AR2 "Routing"
-  // leaves to the browser, and a click that ends selecting the row's text (AR10).
+  // A click on a row that would open the regression does, unless it ends selecting the row's text
+  // (AR26).
   const openRow = (regression: Regression) => (event: MouseEvent) => {
-    if (!isPlainClick(event)) return
-    if ((event.target as Element).closest('a, button')) return
-    // Not a click in a commit's card, which React passes up from its portal.
-    if (!event.currentTarget.contains(event.target as Node)) return
-    if (endsSelection()) return
-    navigate(regressionPath(suite, regression.uuid))
+    if (opensRow(event) && !endsSelection()) navigate(regressionPath(suite, regression.uuid))
   }
 
   const controls = (
@@ -207,7 +220,7 @@ export function RegressionsTab({ schema, search, onSearch, filters, onFilters: u
             rowProps={(regression) => ({
               className: styles.clickable,
               onClick: openRow(regression),
-              onMouseDown: pressRow,
+              onMouseDown: pressRegressionRow,
             })}
             confirming={(regression) => regression.uuid === deleting?.uuid}
             empty={

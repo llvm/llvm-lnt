@@ -361,7 +361,7 @@ describe('the Regressions tab', () => {
     expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
   })
 
-  it("selects a row's text without opening the regression, and keeps it on a right press", async () => {
+  it("selects a row's text without opening the regression, keeping it until a plain click", async () => {
     renderTab('', () => cursorPage([regression('a', { title: 'slow' })]))
     await table('Regressions')
     const state = within(rowOf('slow')).getAllByRole('cell')[2]
@@ -369,13 +369,24 @@ describe('the Regressions tab', () => {
 
     await dragAcross(user, state)
     expect(selectedText()).toBe('detected')
-    // Kept for the context menu to copy, which a Ctrl-press opens on macOS. Without user-event,
-    // which would select text on any press.
+    expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
+    // Kept for the context menu to copy, which a Ctrl-press opens on macOS, and on a modified press,
+    // whose click opens nothing. Without user-event, which would select text on any press.
     fireEvent.mouseDown(state, { button: 2 })
     fireEvent.mouseDown(state, { button: 0, ctrlKey: true })
+    fireEvent.mouseDown(state, { button: 0, shiftKey: true })
+    fireEvent.mouseDown(state, { button: 0, metaKey: true })
     expect(selectedText()).toBe('detected')
 
-    expect(currentUrl()).toBe('/projects/llvm/suites/libcxx?tab=regressions')
+    // A plain press clears it before its click, which then opens the regression.
+    server.use(
+      mockApi('get', '/api/projects/{project}/suites/{suite}/regressions/{uuid}', () =>
+        HttpResponse.json(regressionDetail('a', { title: 'slow' })),
+      ),
+    )
+    fireEvent.mouseDown(state)
+    fireEvent.click(state)
+    await waitFor(() => expect(currentUrl()).toBe(`/projects/llvm/suites/libcxx/regressions/${uuidOf('a')}`))
   })
 
   it('pages with Previous and Next', async () => {

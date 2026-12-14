@@ -1,6 +1,6 @@
 import type { UserEvent } from '@testing-library/user-event'
 
-/** Drag across the whole text of `element`, selecting it, as a user copying it would (AR10). */
+/** Drag across the whole text of `element`, selecting it, as a user copying it would (AR26). */
 export async function dragAcross(user: UserEvent, element: Element) {
   await user.pointer([
     { keys: '[MouseLeft>]', target: element, offset: 0 },

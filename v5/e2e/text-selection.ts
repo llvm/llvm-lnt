@@ -1,4 +1,4 @@
-/** Selecting text with the mouse, as a user copying it would (AR10). */
+/** Selecting text with the mouse, as a user copying it would (AR26). */
 
 import type { Locator, Page } from '@playwright/test'
 
