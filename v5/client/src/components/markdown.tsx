@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, type ReactNode } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import { VisuallyHidden } from 'react-aria-components'
+import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import { isWebUrl } from '../format'
@@ -28,21 +29,40 @@ const H6: Components['h6'] = ({ children }) => <h6>{children}</h6>
 // hast node react-markdown passes along on the DOM element. Raw HTML needs no override: without a
 // plugin to parse it, react-markdown shows it as text.
 const COMPONENTS: Components = {
-  // A link whose URL `urlTransform` dropped is its text alone.
-  a: ({ href, title, children }) =>
-    href === undefined ? (
-      children
-    ) : (
-      <InLink value={true}>
-        <WebLink href={href} title={title}>
+  // A link whose URL `urlTransform` dropped is its text alone, and one within the notes, which only
+  // a footnote's links to and from its note are, stays in the page.
+  a: ({ href, title, id, className, children, ...props }) => (
+    <InLink value={true}>
+      {href === undefined ? (
+        children
+      ) : (
+        <a
+          href={href}
+          title={title}
+          id={id}
+          className={className}
+          aria-describedby={props['aria-describedby']}
+          aria-label={props['aria-label']}
+          {...(href.startsWith('#') ? {} : NEW_TAB)}
+        >
           {children}
-        </WebLink>
-      </InLink>
-    ),
+        </a>
+      )}
+    </InLink>
+  ),
   img: Image,
   // Below the Notes heading (an h2), whatever level the notes give them.
   h1: ({ children }) => <h3>{children}</h3>,
-  h2: ({ children }) => <h4>{children}</h4>,
+  // The footnotes' label, an h2 whose id the references point to, is for assistive technology
+  // alone, as on GitHub.
+  h2: ({ id, children }) =>
+    id === 'footnote-label' ? (
+      <VisuallyHidden elementType="h4" id={id}>
+        {children}
+      </VisuallyHidden>
+    ) : (
+      <h4>{children}</h4>
+    ),
   h3: ({ children }) => <h5>{children}</h5>,
   h4: H6,
   h5: H6,
@@ -81,17 +101,26 @@ function Image({ src, alt, title }: { src?: string | Blob; alt?: string; title?:
   )
 }
 
-/** Keep only the web URLs (AR6) that links and images lead to; any other is dropped. */
-function webUrlsOnly(url: string): string | null {
+/**
+ * Keep only the web URLs (AR6) that links and images lead to, and the links of footnotes; any other
+ * is dropped.
+ */
+const webUrlsOnly: UrlTransform = (url, _, node) => {
+  // A footnote's links to and from its note, which react-markdown marks, rather than any link that
+  // the notes write in the page.
+  const { dataFootnoteRef, dataFootnoteBackref } = node.properties
+  if (dataFootnoteRef !== undefined || dataFootnoteBackref !== undefined) {
+    return url.startsWith('#') ? url : null
+  }
   return isWebUrl(url) ? url : null
 }
 
 /**
  * `text` rendered as Markdown (DT4): CommonMark with GitHub's extensions, where a single newline
  * is a line break. Raw HTML shows as text, only `http` and `https` URLs become links, which open in
- * a new tab, and images are links rather than loaded.
+ * a new tab, besides a footnote's links within the notes, and images are links rather than loaded.
+ * Memoized, so that the notes are parsed again only when they change.
  */
-// Memoized, so that the notes are parsed again only when they change.
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className={styles.markdown}>

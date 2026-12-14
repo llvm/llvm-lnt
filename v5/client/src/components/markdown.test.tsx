@@ -75,16 +75,20 @@ describe('Markdown', () => {
   })
 
   it.each([
-    ['a javascript: link', '[click](javascript:alert(1))'],
-    ['an encoded javascript: link', '[click](&#106;avascript:alert(1))'],
-    ['a javascript: reference', '[click][1]\n\n[1]: javascript:alert(1)'],
-    ['a mailto: link', '[click](mailto:someone@example.com)'],
-    ['a relative link', '[click](/projects)'],
-    ['a fragment link', '[click](#top)'],
-  ])('shows %s as its text alone', (_, text) => {
+    ['a javascript: link', '[click](javascript:alert(1))', 'click'],
+    ['an encoded javascript: link', '[click](&#106;avascript:alert(1))', 'click'],
+    ['a javascript: reference', '[click][1]\n\n[1]: javascript:alert(1)', 'click'],
+    ['a javascript: autolink', '<javascript:alert(1)>', 'javascript:alert(1)'],
+    ['a vbscript: link', '[click](vbscript:msgbox(1))', 'click'],
+    ['a data: link', '[click](data:text/html;base64,PHNjcmlwdD4=)', 'click'],
+    ['a mailto: link', '[click](mailto:someone@example.com)', 'click'],
+    ['a relative link', '[click](/projects)', 'click'],
+    ['a fragment link', '[click](#top)', 'click'],
+    ["a link to a footnote's note, written by hand", '[click](#user-content-fn-1)', 'click'],
+  ])('shows %s as its text alone', (_, text, shown) => {
     const root = renderMarkdown(text)
 
-    expect(root).toHaveTextContent(/^click$/)
+    expect(root.textContent).toBe(shown)
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
@@ -124,19 +128,41 @@ describe('Markdown', () => {
     expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
-  it('ranks its headings below the Notes heading', () => {
+  it.each([
+    ['a javascript: URL', '[![build](https://example.com/badge.svg)](javascript:alert(1))'],
+    ['a fragment', '[![build](https://example.com/badge.svg)](#top)'],
+  ])('shows an image within a link to %s as its alternative text alone', (_, text) => {
+    const root = renderMarkdown(text)
+
+    expect(root).toHaveTextContent(/^build$/)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('links a footnote to its note and back, within the page, under a hidden label', () => {
+    renderMarkdown('Slower.[^1]\n\n[^1]: Only on x86.')
+
+    // The element in the page that `link` leads to.
+    const target = (link: HTMLElement) =>
+      document.getElementById(link.getAttribute('href')!.slice(1))!
+    const reference = screen.getByRole('link', { name: '1' })
+    const note = target(reference)
+    expect(note).toHaveTextContent('Only on x86.')
+    const back = within(note).getByRole('link', { name: /Back to reference 1/ })
+    expect(target(back)).toBe(reference)
+    for (const link of [reference, back]) expect(link).not.toHaveAttribute('target')
+    // Named for assistive technology, which the reference points to, though hidden from view.
+    const label = screen.getByRole('heading', { name: 'Footnotes' })
+    expect(label.closest('[style*="clip"]')).not.toBeNull()
+    expect(Number(label.tagName[1])).toBeGreaterThan(2)
+    expect(reference).toHaveAccessibleDescription('Footnotes')
+  })
+
+  it('ranks its headings below the Notes heading, an h2', () => {
     renderMarkdown(['# 1', '## 2', '### 3', '#### 4', '##### 5', '###### 6'].join('\n'))
 
-    expect(
-      screen.getAllByRole('heading').map((heading) => [heading.textContent, heading.tagName]),
-    ).toEqual([
-      ['1', 'H3'],
-      ['2', 'H4'],
-      ['3', 'H5'],
-      ['4', 'H6'],
-      ['5', 'H6'],
-      ['6', 'H6'],
-    ])
+    const headings = screen.getAllByRole('heading')
+    expect(headings.map((heading) => heading.textContent)).toEqual(['1', '2', '3', '4', '5', '6'])
+    for (const heading of headings) expect(Number(heading.tagName[1])).toBeGreaterThan(2)
   })
 
   it('keeps the lines of a code block', () => {

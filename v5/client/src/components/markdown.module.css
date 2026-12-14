@@ -97,3 +97,11 @@
 .scroller td {
   overflow-wrap: normal;
 }
+
+/* The footnotes, below the rest, set apart as on GitHub. */
+.markdown :global(.footnotes) {
+  padding-top: var(--lnt-space-2);
+  border-top: 1px solid var(--lnt-border);
+  color: var(--lnt-muted);
+  font-size: 0.9rem;
+}

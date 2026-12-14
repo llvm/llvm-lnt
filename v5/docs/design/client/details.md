@@ -462,14 +462,15 @@ long. Without notes, the section shows `--`, as the info box does a field with
 no value.
 
 The notes are rendered as Markdown: CommonMark with the GitHub Flavored
-Markdown extensions (tables, strikethrough, autolinks, and task lists, whose
-checkboxes cannot be changed), so that notes pasted from GitHub read as they did
-there. As in a GitHub comment, a single newline is a line break. Anyone with
-`triage` scope can write notes, so:
+Markdown extensions (tables, strikethrough, autolinks, footnotes, and task
+lists, whose checkboxes cannot be changed), so that notes pasted from GitHub
+read as they did there. As in a GitHub comment, a single newline is a line
+break. Anyone with `triage` scope can write notes, so:
 
 - Raw HTML is not rendered, and shows as text.
 - Links and autolinks whose target is an `http` or `https` URL are links, which
-  open in a new tab. Any other shows as its text alone.
+  open in a new tab. Any other shows as its text alone, except a footnote's
+  links to and from its note, which stay within the notes.
 - An image is never loaded, so that the page fetches nothing from other hosts.
   One whose target is an `http` or `https` URL is shown as a link to it, opening
   in a new tab, named by its alternative text, or by its URL when it has none.

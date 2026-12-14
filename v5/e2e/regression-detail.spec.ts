@@ -71,6 +71,14 @@ test('renders the notes as Markdown', async ({ page }) => {
   await expect(notes(page).getByRole('checkbox')).toHaveCount(2)
   const review = notes(page).getByRole('link', { name: 'https://example.com/reviews/1001' })
   await expect(review).toHaveAttribute('target', '_blank')
+
+  // A footnote leads to its note within the page, and back.
+  await notes(page).getByRole('link', { name: '1', exact: true }).click()
+  await expect(page).toHaveURL(/#user-content-fn-quiet$/)
+  await expect(notes(page).getByText('On an otherwise idle machine')).toBeInViewport()
+  await notes(page).getByRole('link', { name: /Back to reference/ }).click()
+  await expect(page).toHaveURL(/#user-content-fnref-quiet$/)
+  await expect(notes(page).getByRole('heading', { name: 'Findings' })).toBeVisible()
 })
 
 test('cannot be changed without a token', async ({ page }) => {
