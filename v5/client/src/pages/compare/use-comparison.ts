@@ -13,12 +13,15 @@ import {
   changes,
   compareRows,
   joinSides,
-  MIN_RUNS,
+  MIN_REPLICATES,
+  replicateKind,
   runValues,
+  sampleReplicates,
   sideSamples,
   sideValues,
   type ComparedTest,
   type ComparisonRow,
+  type ReplicateKind,
 } from './comparison'
 import { chosenRuns } from './loading'
 import { comparedExactly } from './metrics'
@@ -53,16 +56,27 @@ function useRunSamplesOf(
 }
 
 /**
+ * Whether each run `side` has selected declares its samples independent, once they are listed:
+ * none until then.
+ */
+function independenceOf({ runs, selected }: Side): boolean[] {
+  return (runs.data ?? [])
+    .filter((run) => selected?.has(run.uuid))
+    .map((run) => run.independent_samples)
+}
+
+/**
  * The side's samples for each test, once its selected runs' samples have arrived and `metric` is
- * known, each run's value of each test, and the side's value of each, with the aggregations
- * `settings` holds. The samples are the same for as long as the side's runs' are, so that they are
- * not combined again when only another side's change.
+ * known, the side's value of each, with the aggregations `settings` holds, and its replicates of
+ * each, of the `kind` given. The samples are the same for as long as the side's runs' are, so that
+ * they are not combined again when only another side's change.
  */
 function useSideComparison(
   side: Side,
   states: ReadonlyMap<string, SampleState>,
   metric: string | undefined,
   { sample_agg: sampleAgg, run_agg: runAgg }: Pick<Settings, 'sample_agg' | 'run_agg'>,
+  kind: ReplicateKind,
 ) {
   const runSamples = useSameElements(useRunSamplesOf(side, states))
   const samples = useMemo(
@@ -71,7 +85,14 @@ function useSideComparison(
   )
   const perRun = useMemo(() => samples && runValues(samples, sampleAgg), [samples, sampleAgg])
   const values = useMemo(() => perRun && sideValues(perRun, runAgg), [perRun, runAgg])
-  return { samples, perRun, values }
+  // Samples as replicates are pooled apart from the runs' values, so that changing the sample
+  // aggregation does not compute the changes again when it plays no part in them.
+  const fromSamples = kind === 'samples'
+  const pooled = useMemo(
+    () => (fromSamples && samples ? sampleReplicates(samples) : undefined),
+    [fromSamples, samples],
+  )
+  return { samples, replicates: fromSamples ? pooled : perRun, values }
 }
 
 export interface Comparison {
@@ -85,8 +106,14 @@ export interface Comparison {
    */
   exact: boolean
   /**
-   * Whether both sides have at least 2 selected runs, which a p-value needs, and the comparison is
-   * not exact: otherwise no test has one, and the P-value filter does not apply (CP1).
+   * What the replicates are, which the tests' changes come from (CP2 "Replicates"), for what has
+   * no row: each row names its own.
+   */
+  replicates: ReplicateKind
+  /**
+   * Whether a test can have a p-value: the comparison is not exact, and either the replicates are
+   * samples, or both sides have at least 2 selected runs. Otherwise the P-value filter does not
+   * apply (CP1).
    */
   pValues: boolean
   /** Side A's value of each test, which the shadows are compared with too (CP8). */
@@ -100,10 +127,11 @@ export function useComparison(
   metric: Metric | undefined,
   settings: Settings,
 ): Comparison {
-  const sideA = useSideComparison(a, states, metric?.name, settings)
-  const sideB = useSideComparison(b, states, metric?.name, settings)
-  const { samples: samplesA, perRun: perRunA, values: valuesA } = sideA
-  const { samples: samplesB, perRun: perRunB, values: valuesB } = sideB
+  const replicates = replicateKind(independenceOf(a), independenceOf(b))
+  const sideA = useSideComparison(a, states, metric?.name, settings, replicates)
+  const sideB = useSideComparison(b, states, metric?.name, settings, replicates)
+  const { samples: samplesA, replicates: replicatesA, values: valuesA } = sideA
+  const { samples: samplesB, replicates: replicatesB, values: valuesB } = sideB
   const tests = useMemo(
     () => (samplesA && samplesB ? joinSides(samplesA, samplesB) : undefined),
     [samplesA, samplesB],
@@ -112,18 +140,23 @@ export function useComparison(
   const confidence = confidenceOf(settings)
   const exact = comparedExactly(metric?.name, a.schema, b.schema)
   const changed = useMemo(
-    () => tests && perRunA && perRunB && changes(tests, perRunA, perRunB, confidence, exact),
-    [tests, perRunA, perRunB, confidence, exact],
+    () =>
+      tests &&
+      replicatesA &&
+      replicatesB &&
+      changes(tests, replicatesA, replicatesB, confidence, exact),
+    [tests, replicatesA, replicatesB, confidence, exact],
   )
   const biggerIsBetter = metric?.bigger_is_better ?? false
   const { margin } = settings
   const rows = useMemo(
     () =>
       tests && valuesA && valuesB && changed
-        ? compareRows(tests, valuesA, valuesB, changed, { biggerIsBetter, margin })
+        ? compareRows(tests, valuesA, valuesB, changed, { biggerIsBetter, margin, replicates })
         : NO_ROWS,
-    [tests, valuesA, valuesB, changed, biggerIsBetter, margin],
+    [tests, valuesA, valuesB, changed, biggerIsBetter, margin, replicates],
   )
-  const pValues = !exact && chosenRuns(a).length >= MIN_RUNS && chosenRuns(b).length >= MIN_RUNS
-  return { tests, rows, exact, pValues, valuesA, biggerIsBetter }
+  const enoughRuns = [a, b].every((side) => chosenRuns(side).length >= MIN_REPLICATES)
+  const pValues = !exact && (replicates === 'samples' || enoughRuns)
+  return { tests, rows, exact, replicates, pValues, valuesA, biggerIsBetter }
 }

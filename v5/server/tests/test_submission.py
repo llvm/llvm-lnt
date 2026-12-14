@@ -169,6 +169,19 @@ class TestMeasuredAt:
             parsed(measured_at=value)
 
 
+class TestIndependentSamples:
+    def test_defaults_to_false(self) -> None:
+        assert validated().independent_samples is False
+
+    def test_keeps_what_the_submission_declares(self) -> None:
+        assert validated(independent_samples=True).independent_samples is True
+
+    def test_rejects_null(self) -> None:
+        # O1: null means "omitted" only on the keys it lists, and this is not one of them.
+        with pytest.raises(ValidationError):
+            parsed(independent_samples=None)
+
+
 class TestPayloadShape:
     def test_rejects_an_unknown_top_level_key(self) -> None:
         with pytest.raises(ValidationError):

@@ -10,12 +10,14 @@ import { sortRows, type SortDirection, type SortKey } from '../../components/tab
 import { formatNumber, NA, plural } from '../../format'
 import {
   LABELS,
+  MIN_REPLICATES,
   pValueOf,
   STATUSES,
   type Change,
   type ComparisonRow,
   type Interval,
   type NoInterval,
+  type ReplicateKind,
   type SideStatistics,
   type Status,
   type Values,
@@ -80,25 +82,45 @@ export function formatInterval(interval: Interval): string {
   return `${formatDeltaPct(percentOf(interval.estimate))} ${formatBounds(interval)}`
 }
 
-/** A confidence interval, as its confidence level and its bounds: `90% CI is [-1.00%, +2.00%]`. */
-function intervalIs(interval: Interval): string {
-  return `${interval.confidence}% CI is ${formatBounds(interval)}`
+/**
+ * A confidence interval, as its confidence level and its bounds, and what it comes from when the
+ * `replicates` are samples: `90% CI is [-1.00%, +2.00%] from samples`.
+ */
+function intervalIs(interval: Interval, replicates: ReplicateKind): string {
+  const from = replicates === 'samples' ? ' from samples' : ''
+  return `${interval.confidence}% CI is ${formatBounds(interval)}${from}`
 }
 
+/** What a replicate is called, given what the `replicates` are. */
+const replicateNoun = (replicates: ReplicateKind) => (replicates === 'samples' ? 'sample' : 'run')
+
 /** Why a change has no confidence interval, in a few words: `only 1 run on side A`. */
-function noIntervalReason(change: NoInterval): string {
-  if (change.kind === 'nonPositive') return "a run's value is 0 or negative"
-  return `only 1 run on ${change.sides === 'both' ? 'each side' : `side ${change.sides}`}`
+function noIntervalReason(change: NoInterval, replicates: ReplicateKind): string {
+  if (change.kind === 'nonPositive') {
+    return replicates === 'samples' ? 'a sample is 0 or negative' : "a run's value is 0 or negative"
+  }
+  const sides = change.sides === 'both' ? 'each side' : `side ${change.sides}`
+  return `only 1 ${replicateNoun(replicates)} on ${sides}`
 }
 
 /**
- * What a change is, in a few words: its confidence interval, why it has none, or that it was
- * compared exactly.
+ * What a change is, in a few words, given what the `replicates` are: its confidence interval, why
+ * it has none, or that it was compared exactly.
  */
-export function changeSummary(change: Change): string {
-  if (change.kind === 'interval') return intervalIs(change)
+export function changeSummary(change: Change, replicates: ReplicateKind): string {
+  if (change.kind === 'interval') return intervalIs(change, replicates)
   if (change.kind === 'exact') return 'compared exactly'
-  return noIntervalReason(change)
+  return noIntervalReason(change, replicates)
+}
+
+/**
+ * `needs`, what a CI or a p-value needs, followed by why the samples are not the replicates while
+ * some selected run declares them independent, given what the `replicates` are.
+ */
+export function needing(needs: string, replicates: ReplicateKind): string {
+  return replicates === 'runsSomeIndependent'
+    ? `${needs}, since not every selected run declares its samples independent`
+    : needs
 }
 
 /** A ratio, to 4 decimal places. */
@@ -152,25 +174,31 @@ const AGAINST_MARGIN: Partial<Record<Status, string>> = {
   inconclusive: 'may or may not exceed',
 }
 
-/** Why a change has no confidence interval, as a sentence. */
-const NO_INTERVAL: Record<NoInterval['kind'], string> = {
-  runs: 'a CI needs at least 2 runs on each side',
-  nonPositive: 'the change has no CI',
+/** Why a change has no confidence interval, as a sentence, given what the `replicates` are. */
+function noInterval(change: NoInterval, replicates: ReplicateKind): string {
+  if (change.kind === 'nonPositive') return 'the change has no CI'
+  const replicate = replicateNoun(replicates)
+  return needing(`a CI needs at least ${plural(MIN_REPLICATES, replicate)} on each side`, replicates)
 }
 
 /**
- * What a test's status says of its change (CP2 "Status tooltip"): its confidence interval and what
- * it does against `margin`, a percentage, or why it has none. Nothing for a test that cannot be
- * compared.
+ * What a test's status says of its change (CP2 "Status tooltip"), given what the `replicates` are:
+ * its confidence interval and what it does against `margin`, a percentage, or why it has none.
+ * Nothing for a test that cannot be compared.
  */
-export function describeStatus(status: Status, change: Change, margin: number): string | undefined {
+export function describeStatus(
+  status: Status,
+  change: Change,
+  margin: number,
+  replicates: ReplicateKind,
+): string | undefined {
   if (status === 'na') return undefined
   if (change.kind === 'exact') return 'Compared exactly: the metric is deterministic'
   if (change.kind === 'interval') {
-    return `${intervalIs(change)}: ${AGAINST_MARGIN[status]} the ${margin}% margin`
+    return `${intervalIs(change, replicates)}: ${AGAINST_MARGIN[status]} the ${margin}% margin`
   }
-  const reason = noIntervalReason(change)
-  return `${reason[0].toUpperCase()}${reason.slice(1)}: ${NO_INTERVAL[change.kind]}`
+  const reason = noIntervalReason(change, replicates)
+  return `${reason[0].toUpperCase()}${reason.slice(1)}: ${noInterval(change, replicates)}`
 }
 
 /**
@@ -206,7 +234,9 @@ export const BASE_COLUMNS: CompareColumn[] = [
     cell: (row) =>
       statusLabel(
         row.status,
-        row.test === null ? undefined : describeStatus(row.status, row.change, row.margin),
+        row.test === null
+          ? undefined
+          : describeStatus(row.status, row.change, row.margin, row.replicates),
       ),
     // N/A after every other status, in both directions, as a row without a value is.
     sortKey: (row) => (row.status === 'na' ? null : STATUSES.indexOf(row.status)),
@@ -241,12 +271,13 @@ export function offeredKeys(exact: boolean): readonly OptionalKey[] {
 
 /**
  * What the Columns menu says the optional columns are computed over (CP2 "Optional columns"), for
- * an `exact` comparison or not.
+ * an `exact` comparison or not, given what the `replicates` are.
  */
-export function statisticsOver(exact: boolean): string {
+export function statisticsOver(exact: boolean, replicates: ReplicateKind): string {
   const samples = 'Samples to CV % are computed over all samples, without aggregation'
-  return exact
-    ? `${samples}. A deterministic metric has no CI or P-value.`
+  if (exact) return `${samples}. A deterministic metric has no CI or P-value.`
+  return replicates === 'samples'
+    ? `${samples}; CI and P-value over the samples (every selected run declares them independent).`
     : `${samples}; CI and P-value over the runs' values.`
 }
 

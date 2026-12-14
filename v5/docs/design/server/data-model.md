@@ -714,6 +714,7 @@ and the tables below are named that way.
 | submitted_at | TIMESTAMP WITH TIME ZONE | not null, default `now()` |
 | measured_at | TIMESTAMP WITH TIME ZONE | not null, default `now()` |
 | run_parameters | JSONB | not null, default `{}` |
+| independent_samples | BOOLEAN | not null, default `false` |
 
 - Every run must have a commit (`commit_id` is not null).
 - No route updates a run once it is stored: a run is only created or deleted.
@@ -724,6 +725,8 @@ and the tables below are named that way.
 - `measured_at` is when the run's data was measured, as its submission states
   it (see O1), and `submitted_at` when the submission omits it. The server
   accepts any value, including one later than `submitted_at`.
+- `independent_samples` is whether the run's samples were measured
+  independently of each other, as its submission declares it (see O1).
 - Compound index on `(machine_id, measured_at)`. Its leading column serves
   lookups of all the runs of a machine, and the pair keeps both
   `GET /api/projects/{project}/suites/{suite}/runs?machine={name}&sort=-measured_at`

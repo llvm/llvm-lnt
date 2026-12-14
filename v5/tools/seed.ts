@@ -2,9 +2,10 @@
  * Populates an LNT v5 instance with development data, through its public REST API:
  *
  * - the `libcxx` project ("libc++"), with the `benchmarks` suite ("Microbenchmarks") and its real
- *   runs from server/tests/data/libcxx, the `header-sizes` suite, without runs, and the `code-size`
+ *   runs from server/tests/data/libcxx, the `header-sizes` suite, without runs, the `code-size`
  *   suite ("Code Size"), with a deterministic metric measured once per commit (see
- *   `codeSizeRuns`);
+ *   `codeSizeRuns`), and the `ab-experiments` suite ("A/B Experiments"), whose runs declare their
+ *   samples independent (see `abRuns`);
  * - the `llvm` project ("LLVM"), with the `nts` suite and its real runs from server/tests/data/nts;
  * - the `swift` project, without a display name or suites;
  * - a synthetic history of `libcxx/benchmarks`, with regressions, profiles, machines beyond the
@@ -35,7 +36,7 @@ import { gzipSync } from 'node:zlib'
 import createClient, { type Client } from 'openapi-fetch'
 import type { components, paths } from '../client/src/api/schema.d.ts'
 import type { SuiteRef } from '../client/src/api/suite-ref.ts'
-import { libcxxSynthetic, type Submission } from './synthetic.ts'
+import { gaussian, libcxxSynthetic, random, round, uuidFor, type Submission } from './synthetic.ts'
 import { loadDotEnv, uv, V5 } from './uv.ts'
 
 const DATA = path.join(V5, 'server', 'tests', 'data')
@@ -118,6 +119,69 @@ function codeSizeRuns(): Submission[] {
   }))
 }
 
+/** The seeded suite of A/B experiments, whose runs declare their samples independent (O1). */
+export const AB: SuiteRef = { project: 'libcxx', suite: 'ab-experiments' }
+
+/** The machine of `AB`. */
+export const AB_MACHINE = 'linux-x86_64-ab'
+
+/**
+ * The commits of `AB`, ad hoc ones without an ordinal (D1): a pull request's base, its first
+ * revision, and its second.
+ */
+export const AB_COMMITS = { base: 'pr-1234-base', first: 'pr-1234', second: 'pr-1234-v2' }
+
+/**
+ * Each test of `AB`: its time at the base, the factor the pull request changes it by, and the
+ * relative standard deviation of its samples. With 10 samples on each side, a change from the base
+ * to the first revision is clear beyond the 5% margin, clearly within it, or straddles it.
+ */
+const AB_TESTS: Record<string, { time: number; change: number; noise: number }> = {
+  'std::sort(vector<int>)/4096': { time: 2.1e-5, change: 0.8, noise: 0.01 },
+  'std::find(vector<char>)/1024': { time: 3.2e-7, change: 0.88, noise: 0.01 },
+  'std::map<int,int>::insert/1024': { time: 4.5e-5, change: 1.09, noise: 0.01 },
+  'std::string::append/64': { time: 1.1e-8, change: 1.15, noise: 0.015 },
+  'std::vector<int>::push_back/1024': { time: 1.8e-6, change: 1, noise: 0.005 },
+  'std::unordered_map<int,int>::find/1024': { time: 9e-9, change: 1, noise: 0.005 },
+  'std::to_chars(int)/1': { time: 4e-8, change: 1.04, noise: 0.05 },
+  'std::stable_sort(vector<int>)/8192': { time: 3e-4, change: 1, noise: 0.08 },
+}
+
+/**
+ * The runs of `AB`, measured on the same day, each repetition in a process of its own, interleaved
+ * with the other side's: one at the base and one at the first revision, each with 10 samples per
+ * test, which both declare independent, so that they compare with a CI from one run per side (CP2
+ * "Replicates"). The second revision has two runs: one such, and one from a harness repeating each
+ * test 3 times in one process, which does not declare them, so that its samples are not used.
+ */
+function abRuns(): Submission[] {
+  const runs = [
+    { commit: AB_COMMITS.base, samples: 10, independent: true },
+    { commit: AB_COMMITS.first, samples: 10, independent: true },
+    { commit: AB_COMMITS.second, samples: 10, independent: true },
+    { commit: AB_COMMITS.second, samples: 3, independent: false },
+  ]
+  return runs.map(({ commit, samples, independent }, i) => {
+    const key = `ab/${commit}/${i}`
+    const rand = random(key)
+    const changed = commit !== AB_COMMITS.base
+    return {
+      format_version: '5',
+      uuid: uuidFor(key),
+      measured_at: new Date(Date.UTC(2026, 8, 10, 12, 0, i)).toISOString(),
+      independent_samples: independent,
+      machine: { name: AB_MACHINE, tracked: false },
+      commit: { value: commit, delete_after_inactive_days: 365 },
+      tests: Object.entries(AB_TESTS).map(([name, { time, change, noise }]) => ({
+        name,
+        samples: Array.from({ length: samples }, () => ({
+          execution_time: round(time * (changed ? change : 1) * Math.exp(noise * gaussian(rand))),
+        })),
+      })),
+    }
+  })
+}
+
 // In the order they are created in, which is the order the instance lists them in (D7): the suite
 // with runs first.
 export const PROJECTS: Project[] = [
@@ -183,6 +247,26 @@ export const PROJECTS: Project[] = [
         },
         async extra(api) {
           await submitAll(api, CODE_SIZE, codeSizeRuns())
+        },
+      },
+      {
+        name: 'ab-experiments',
+        display_name: 'A/B Experiments',
+        schema: {
+          metrics: [
+            {
+              name: 'execution_time',
+              type: 'real',
+              display_name: 'Execution Time',
+              unit: 'seconds',
+              unit_abbrev: 's',
+            },
+          ],
+          machine_fields: [],
+          commit_fields: [],
+        },
+        async extra(api) {
+          await submitAll(api, AB, abRuns())
         },
       },
     ],

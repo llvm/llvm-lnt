@@ -230,6 +230,7 @@ test('groups the suites by project, under headings leading to the Projects page'
     'Microbenchmarks',
     'header-sizes',
     'Code Size',
+    'A/B Experiments',
   ])
   await expect(projectSection(page, 'swift')).toContainText('No test suites.')
 

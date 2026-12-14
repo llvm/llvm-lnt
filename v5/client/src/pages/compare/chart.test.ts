@@ -163,6 +163,16 @@ describe('barTrace', () => {
     )
   })
 
+  it('says when the interval comes from samples, or how few of them there are (CP3)', () => {
+    const fromSamples = bars.map((bar) => ({ ...bar, replicates: 'samples' as const }))
+    expect(hoverText(barTrace(fromSamples, [0, 1, 2, 3]), 1)).toMatch(
+      /<br>Status: Unchanged, 90% CI is \[-1\.00%, \+2\.00%\] from samples<br>/,
+    )
+    expect(hoverText(barTrace(fromSamples, [0, 1, 2, 3]), 2)).toMatch(
+      /<br>Status: Inconclusive, only 1 sample on side A<br>/,
+    )
+  })
+
   it("says that a deterministic metric's bar was compared exactly (CP3)", () => {
     const exact = chartBars([comparedRow('size', 100, 101, 'regressed', { kind: 'exact' })])
     expect(hoverText(barTrace(exact, [0]), 0)).toMatch(

@@ -99,8 +99,8 @@ export function shadowLook(index: number) {
  * A main bar's status, with its confidence interval or why it has none, or that it was compared
  * exactly, as a line of a tooltip.
  */
-function statusLine({ status, change }: ComparisonRow): string {
-  return escapeHtml(`Status: ${LABELS[status]}, ${changeSummary(change)}`)
+function statusLine({ status, change, replicates }: ComparisonRow): string {
+  return escapeHtml(`Status: ${LABELS[status]}, ${changeSummary(change, replicates)}`)
 }
 
 /**

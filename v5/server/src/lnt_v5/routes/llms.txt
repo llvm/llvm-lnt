@@ -290,6 +290,11 @@ the commit; `PATCH` changes or clears it afterwards. Submit such a machine with
 lists it after the machines LNT monitors wherever a machine is picked, so that
 experiments don't crowd them.
 
+**Declare the samples independent** with `"independent_samples": true` in the
+submission when each repetition of a test was measured as independently as a
+new run would be, e.g. in a process of its own. The web UI's Compare page can
+then compute a confidence interval from a single run per side.
+
 **Read a machine's history** with
 `GET /series?machine=linux-x86_64&metric=execution_time`. It streams every
 sample of that machine that has a value for the metric, as newline-delimited

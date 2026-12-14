@@ -16,7 +16,17 @@ import {
 } from '../../test/page'
 import { pick, pickSuite, selectButton } from '../../test/select'
 import { inProject, NO_REPOSITORY, SUITE, uuidOf } from '../../test/fixtures'
-import { COMPARED, comparison, mockWorld, ROWS, runBox, sideOf, SUITES } from './compare-world'
+import { uuidPrefix } from '../../format'
+import {
+  COMPARED,
+  comparison,
+  INDEPENDENT,
+  mockWorld,
+  ROWS,
+  runBox,
+  sideOf,
+  SUITES,
+} from './compare-world'
 
 // The page renders its chart, which Plotly cannot draw in jsdom (see test/chart.tsx).
 vi.mock('../../components/chart', () => import('../../test/chart'))
@@ -63,6 +73,60 @@ describe('the Compare page (CP1)', () => {
     // The world's runs are measured a day apart, in the order it lists them (see `mockWorld`).
     expect(within(sideOf('A')).getByText('2026-08-20, 10:00:00 AM')).toBeInTheDocument()
     expect(within(sideOf('A')).getByText('2026-08-21, 10:00:00 AM')).toBeInTheDocument()
+  })
+
+  describe('the runs that declare their samples independent', () => {
+    /** The checkbox of the run `hex` of `side`, named `suffix` after its UUID's prefix. */
+    const named = (side: 'A' | 'B', hex: string, suffix = '') =>
+      within(sideOf(side)).getByRole('checkbox', {
+        name: `Run ${uuidPrefix(uuidOf(hex))}${suffix}`,
+      })
+    /** The header's checkbox of `side`'s runs, named `suffix` after `Select all runs`. */
+    const header = (side: 'A' | 'B', suffix = '') =>
+      within(sideOf(side)).getByRole('checkbox', { name: `Select all runs${suffix}` })
+    /** The `independent samples` badges of `side`. */
+    const badges = (side: 'A' | 'B') => within(sideOf(side)).queryAllByText('independent samples')
+
+    it('marks each of them, while some runs of the commit do not declare it', async () => {
+      mockWorld(INDEPENDENT)
+      renderPage(COMPARED)
+      await comparison()
+
+      expect(named('B', '3', ', independent samples')).toBeInTheDocument()
+      expect(named('B', '5')).toBeInTheDocument()
+      expect(header('B')).toBeInTheDocument()
+      expect(badges('B')).toHaveLength(1)
+      expect(badges('B')[0]).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^This run declares its samples independent/),
+      )
+    })
+
+    it('marks the header instead, once, when every run of the commit declares it', async () => {
+      mockWorld(INDEPENDENT)
+      renderPage(COMPARED)
+      await comparison()
+
+      expect(named('A', '1')).toBeInTheDocument()
+      expect(badges('A')).toHaveLength(1)
+      expect(header('A', ', independent samples').closest('legend')).toContainElement(badges('A')[0])
+      expect(badges('A')[0]).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^Every run of this commit declares its samples independent/),
+      )
+    })
+
+    it('marks nothing when no run declares it', async () => {
+      mockWorld()
+      renderPage(COMPARED)
+      await comparison()
+
+      for (const side of ['A', 'B'] as const) {
+        expect(badges(side)).toEqual([])
+        expect(header(side)).toBeInTheDocument()
+      }
+      expect(named('A', '1')).toBeInTheDocument()
+    })
   })
 
   it('selects every run of a side by default, and keeps a subset in the URL', async () => {

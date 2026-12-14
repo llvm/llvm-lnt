@@ -187,6 +187,7 @@ libc++ › Benchmarks › Runs
 | Commit            014621ede7c1                  |
 | Measured          2026-08-25, 2:02:17 PM        |
 | Submitted         2026-08-25, 2:22:41 PM        |
+| Independent samples  No                         |
 | <run-parameters>                                |
 +-------------------------------------------------+
 
@@ -204,6 +205,9 @@ BM_BitsetToString<1048576>/Dense_(90%)/90                                       
 ```
 
 The `Commit` row links to the commit's page, showing its display value, with its card (see AR21).
+
+`Independent samples` says `Yes` or `No`: whether the run declares its samples independent (see
+O1).
 
 The info box has one row per top-level key of the run's `run_parameters`, ordered by key: a
 string value as it is, and any other value as compact JSON.

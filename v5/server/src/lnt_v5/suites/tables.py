@@ -317,6 +317,7 @@ def build(schema: SuiteSchema, namespace: str) -> SuiteTables:
         # whole transaction, so the two defaults are the same instant.
         Column("measured_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
         Column("run_parameters", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+        Column("independent_samples", Boolean, nullable=False, server_default=false()),
     )
     # D5: the leading column serves `GET /runs?machine=`, and the pair keeps both its
     # `sort=-measured_at` and the derived `last_run_at` to a bounded index scan rather than a scan
