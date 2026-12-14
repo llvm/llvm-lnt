@@ -292,12 +292,8 @@ experiments don't crowd them.
 
 **Declare the samples independent** with `"independent_samples": true` in the
 submission when each repetition of a test was measured as independently as a
-new run would be, e.g. in a process of its own, interleaved with the other
-side's. The web UI's Compare page then computes a test's confidence interval
-from the samples rather than from the runs, so one run per side is enough, but
-only when every run compared declares it. Set it only when that is true:
-repetitions within one process usually vary less than separate runs, which
-would make the interval too narrow.
+new run would be, e.g. in a process of its own. The web UI's Compare page can
+then compute a confidence interval from a single run per side.
 
 **Read a machine's history** with
 `GET /series?machine=linux-x86_64&metric=execution_time`. It streams every
