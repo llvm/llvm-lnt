@@ -63,8 +63,8 @@ interface Props {
   multiline?: boolean
   /**
    * Show the field as a block of its own, under this heading, with Edit beside the heading: the
-   * value, such as a section's content, is shown whole below them rather than scrolled beside Edit
-   * (AR12), and the input that replaces it is as wide as the block, and taller.
+   * value, such as a section's content, is shown whole in a box below them rather than scrolled
+   * beside Edit (AR12), and the input that replaces it is as wide as the block, and taller.
    */
   heading?: ReactNode
   /** An input of its own in place of the text input, such as a commit picker. */
@@ -229,7 +229,7 @@ export function InlineEdit({
             {heading}
             {edit}
           </div>
-          {shown}
+          <div className={styles.box}>{shown}</div>
         </>
       )
     }

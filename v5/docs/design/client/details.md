@@ -398,11 +398,13 @@ libc++ › Benchmarks › Regressions
 
 ## Notes [Edit]
 
-Bisected to the vectorizer change. Only x86 regressed:
-
-Machine          Change
------------------------
-linux-x86_64     +15%
++---------------------------------------------------------------+
+| Bisected to the vectorizer change. Only x86 regressed:        |
+|                                                               |
+| Machine          Change                                       |
+| -----------------------                                       |
+| linux-x86_64     +15%                                         |
++---------------------------------------------------------------+
 
 ## Add indicators
 
@@ -458,8 +460,8 @@ page (`/projects/{p}/suites/{s}?tab=regressions`).
 The notes follow the Delete regression button, in a section of their own,
 headed "Notes" with their Edit button. They are edited in place (see AR12), as
 raw text, in a multi-line input, with `triage` scope, and shown whole, however
-long. Without notes, the section shows `--`, as the info box does a field with
-no value.
+long, in a box of their own. Without notes, the box shows `--`, as the info box
+does a field with no value.
 
 The notes are rendered as Markdown: CommonMark with the GitHub Flavored
 Markdown extensions (tables, strikethrough, autolinks, footnotes, and task

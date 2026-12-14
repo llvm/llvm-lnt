@@ -51,6 +51,11 @@
   gap: var(--lnt-space-2);
 }
 
+/* Its value, set apart in a box as an info box is, which its input takes the place of. */
+.box {
+  composes: frame from './info-box.module.css';
+}
+
 /* Its input spans the block, its Save and Cancel below it. */
 .wide {
   display: flex;

@@ -4,15 +4,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The notes sit flush with what is around them. */
-.markdown > :first-child {
-  margin-top: 0;
-}
-
-.markdown > :last-child {
-  margin-bottom: 0;
-}
-
 .markdown :is(p, ul, ol, blockquote, pre, hr, .scroller) {
   margin: 0 0 var(--lnt-space-3);
 }
@@ -104,4 +95,14 @@
   border-top: 1px solid var(--lnt-border);
   color: var(--lnt-muted);
   font-size: 0.9rem;
+}
+
+/* No margin at the edges of the notes or of any block within them: their box spaces them. Last,
+   to win over the margins above. */
+.markdown :first-child {
+  margin-top: 0;
+}
+
+.markdown :last-child {
+  margin-bottom: 0;
 }
