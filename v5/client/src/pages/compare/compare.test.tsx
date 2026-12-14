@@ -75,21 +75,58 @@ describe('the Compare page (CP1)', () => {
     expect(within(sideOf('A')).getByText('2026-08-21, 10:00:00 AM')).toBeInTheDocument()
   })
 
-  it('marks the runs that declare their samples independent', async () => {
-    mockWorld(INDEPENDENT)
-    renderPage(COMPARED)
-    await comparison()
+  describe('the runs that declare their samples independent', () => {
+    /** The checkbox of the run `hex` of `side`, named `suffix` after its UUID's prefix. */
+    const named = (side: 'A' | 'B', hex: string, suffix = '') =>
+      within(sideOf(side)).getByRole('checkbox', {
+        name: `Run ${uuidPrefix(uuidOf(hex))}${suffix}`,
+      })
+    /** The header's checkbox of `side`'s runs, named `suffix` after `Select all runs`. */
+    const header = (side: 'A' | 'B', suffix = '') =>
+      within(sideOf(side)).getByRole('checkbox', { name: `Select all runs${suffix}` })
+    /** The `independent samples` badges of `side`. */
+    const badges = (side: 'A' | 'B') => within(sideOf(side)).queryAllByText('independent samples')
 
-    const runs = within(sideOf('B'))
-    const named = (hex: string, suffix = '') =>
-      runs.getByRole('checkbox', { name: `Run ${uuidPrefix(uuidOf(hex))}${suffix}` })
-    expect(named('3', ', independent samples')).toBeInTheDocument()
-    expect(named('5')).toBeInTheDocument()
-    expect(runs.getByText('independent samples')).toHaveAttribute(
-      'title',
-      expect.stringMatching(/^This run declares its samples independent/),
-    )
-    expect(runs.getAllByText('independent samples')).toHaveLength(1)
+    it('marks each of them, while some runs of the commit do not declare it', async () => {
+      mockWorld(INDEPENDENT)
+      renderPage(COMPARED)
+      await comparison()
+
+      expect(named('B', '3', ', independent samples')).toBeInTheDocument()
+      expect(named('B', '5')).toBeInTheDocument()
+      expect(header('B')).toBeInTheDocument()
+      expect(badges('B')).toHaveLength(1)
+      expect(badges('B')[0]).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^This run declares its samples independent/),
+      )
+    })
+
+    it('marks the header instead, once, when every run of the commit declares it', async () => {
+      mockWorld(INDEPENDENT)
+      renderPage(COMPARED)
+      await comparison()
+
+      expect(named('A', '1')).toBeInTheDocument()
+      expect(badges('A')).toHaveLength(1)
+      expect(header('A', ', independent samples').closest('legend')).toContainElement(badges('A')[0])
+      expect(badges('A')[0]).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^Every run of this commit declares its samples independent/),
+      )
+    })
+
+    it('marks nothing when no run declares it', async () => {
+      mockWorld()
+      renderPage(COMPARED)
+      await comparison()
+
+      for (const side of ['A', 'B'] as const) {
+        expect(badges(side)).toEqual([])
+        expect(header(side)).toBeInTheDocument()
+      }
+      expect(named('A', '1')).toBeInTheDocument()
+    })
   })
 
   it('selects every run of a side by default, and keeps a subset in the URL', async () => {

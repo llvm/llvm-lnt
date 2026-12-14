@@ -71,11 +71,13 @@ Each side has its own controls:
   linking to its Run Detail page. A run that declares its samples independent
   (see O1) carries a small grey `independent samples` badge after its UUID,
   which explains on hover what that changes (see CP2 "Replicates"), and which
-  assistive technology reads as part of the name of the run's checkbox. Every
-  run is selected when a commit is picked, unless the URL names some of them
-  (see CP7). Rows are selected one at a time, a range at a time with Shift, or
-  all at once from the header (see AR10). Before a commit is selected, the list
-  says "Select a commit first".
+  assistive technology reads as part of the name of the run's checkbox. When
+  every run listed declares it, the list's heading carries the badge instead,
+  once, after `Runs`, as part of the name of the header's checkbox. Every run is
+  selected when a commit is picked, unless the URL names some of them (see
+  CP7). Rows are selected one at a time, a range at a time with Shift, or all
+  at once from the header (see AR10). Before a commit is selected, the list says
+  "Select a commit first".
 
 Each side's controls span its box, and the two sides share the width equally,
 so that nothing moves as a side's selections change, such as when its runs are

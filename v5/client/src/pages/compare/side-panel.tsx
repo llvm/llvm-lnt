@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { Schemas } from '../../api/client'
 import type { Suite } from '../../api/suites'
 import { Badge } from '../../components/badge'
 import { ErrorMessage, Loading } from '../../components/feedback'
@@ -57,21 +56,27 @@ export function SidePanel({ side, title, suites, action }: Props) {
   )
 }
 
-/** What the badge of a run that declares its samples independent says on hover (CP1). */
-const INDEPENDENT_HELP =
-  'This run declares its samples independent: each was measured as independently as a new run ' +
-  'would be. When every selected run of both sides does, the confidence intervals come from the ' +
-  "samples rather than from the runs' values."
+/** What the badge of the runs that declare their samples independent says (CP1). */
+const INDEPENDENT = 'independent samples'
 
-/** How a run of the list is named to assistive technology: as it is shown (CP1). */
-function runName({ uuid, independent_samples: independent }: Schemas['Run']): string {
-  return `Run ${uuidPrefix(uuid)}${independent ? ', independent samples' : ''}`
+/** That badge, saying on hover what `who` declares, and what it changes. */
+function IndependentBadge({ who }: { who: string }) {
+  const help =
+    `${who} its samples independent: each was measured as independently as a new run would ` +
+    'be. When every selected run of both sides does, the confidence intervals come from the ' +
+    "samples rather than from the runs' values."
+  return <Badge help={help}>{INDEPENDENT}</Badge>
 }
+
+/** The label of a checkbox, as assistive technology reads it with its badge, if `marked` (CP1). */
+const withBadge = (label: string, marked: boolean) =>
+  marked ? `${label}, ${INDEPENDENT}` : label
 
 /**
  * The runs of the side's machine at its commit, in a box of their own that scrolls once they are
  * many, each selected with its checkbox, a range of them with Shift, or all at once from the
- * header, and marked when it declares its samples independent (CP1).
+ * header. Those that declare their samples independent are marked: on the header, once, when
+ * every run does, and otherwise each of them (CP1).
  */
 function RunList({ side }: { side: Side }) {
   const { settings, runs, selection } = side
@@ -88,26 +93,39 @@ function RunList({ side }: { side: Side }) {
   if (runs.data === undefined) return <Loading label="Loading runs..." />
   if (runs.data.length === 0) return <p className={styles.note}>No runs.</p>
   const uuids = runs.data.map((run) => run.uuid)
+  const allIndependent = runs.data.every((run) => run.independent_samples)
   return (
     <fieldset className={styles.runs}>
       <legend className={styles.runsLegend}>
-        <SelectAllBox rows={selection} shown={uuids} label="Select all runs" />
+        <SelectAllBox
+          rows={selection}
+          shown={uuids}
+          label={withBadge('Select all runs', allIndependent)}
+        />
         Runs
+        {allIndependent && <IndependentBadge who="Every run of this commit declares" />}
       </legend>
       <div className={styles.runList}>
-        {runs.data.map((run) => (
-          <div key={run.uuid} className={styles.run}>
-            <SelectBox rows={selection} rowKey={run.uuid} label={runName(run)} />
-            <span className={styles.runTime}>{formatTimestamp(run.measured_at)}</span>
-            <UuidLink
-              uuid={run.uuid}
-              to={runPath(settings.suite, run.uuid)}
-              label="UUID"
-              className={styles.runUuid}
-            />
-            {run.independent_samples && <Badge help={INDEPENDENT_HELP}>independent samples</Badge>}
-          </div>
-        ))}
+        {runs.data.map((run) => {
+          const marked = run.independent_samples && !allIndependent
+          return (
+            <div key={run.uuid} className={styles.run}>
+              <SelectBox
+                rows={selection}
+                rowKey={run.uuid}
+                label={withBadge(`Run ${uuidPrefix(run.uuid)}`, marked)}
+              />
+              <span className={styles.runTime}>{formatTimestamp(run.measured_at)}</span>
+              <UuidLink
+                uuid={run.uuid}
+                to={runPath(settings.suite, run.uuid)}
+                label="UUID"
+                className={styles.runUuid}
+              />
+              {marked && <IndependentBadge who="This run declares" />}
+            </div>
+          )
+        })}
       </div>
     </fieldset>
   )

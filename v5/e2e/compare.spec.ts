@@ -226,13 +226,16 @@ test('compares the samples of runs that declare them independent, one run a side
 
   const comparison = table(page, 'Comparison')
   await expect(rows(comparison).first()).toContainText('Geomean')
+  // Every run of each side's commit declares its samples independent: the header says so, once.
   for (const letter of ['A', 'B'] as const) {
     const runs = sideOf(page, letter)
-    const independent = runs.getByRole('checkbox', { name: /^Run \w+, independent samples$/ })
-    await expect(independent).toHaveCount(1)
+    await expect(
+      runs.getByRole('checkbox', { name: 'Select all runs, independent samples' }),
+    ).toBeVisible()
+    await expect(runs.getByRole('checkbox', { name: /^Run \w+$/ })).toHaveCount(1)
     await expect(runs.getByText('independent samples')).toHaveAttribute(
       'title',
-      /^This run declares its samples independent/,
+      /^Every run of this commit declares its samples independent/,
     )
   }
   // The tests' statuses, without the geomean's.
@@ -266,6 +269,18 @@ test('compares the samples of runs that declare them independent, one run a side
     comparePath(side(AB_COMMITS.base), side(AB_COMMITS.second), { metric: 'execution_time' }),
   )
   await expect(rows(comparison).first()).toContainText('Geomean')
+  // Only one of its runs declares it: that run is marked, and the header no longer is.
+  const second = sideOf(page, 'B')
+  await expect(
+    second.getByRole('checkbox', { name: 'Select all runs', exact: true }),
+  ).toBeVisible()
+  await expect(
+    second.getByRole('checkbox', { name: /^Run \w+, independent samples$/ }),
+  ).toHaveCount(1)
+  await expect(second.getByText('independent samples')).toHaveAttribute(
+    'title',
+    /^This run declares its samples independent/,
+  )
   await expect.poll(async () => new Set(Object.values(await statuses()))).toEqual(
     new Set(['Inconclusive']),
   )
