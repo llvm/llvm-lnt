@@ -233,8 +233,9 @@ for machines), and the test name.
 A header "check all" checkbox in the table header selects or deselects all
 visible tests (tri-state over the visible tests: unchecked, indeterminate when
 some are selected, checked when all are). Clicking a row toggles its selection
-(and triggers data fetch if selecting). Shift-clicking selects a range of rows
-(see AR10). Double-clicking a row isolates that test among the visible ones: it
+(and triggers data fetch if selecting). Shift-clicking selects a range of rows,
+and a row's text can be selected all the same, to copy the test's name (see
+AR10). Double-clicking a row isolates that test among the visible ones: it
 deselects the other visible tests. Double-clicking the only selected visible
 test selects every visible test again. None of these interactions ever changes
 a test that the filter hides. Selected tests with data still loading, on any

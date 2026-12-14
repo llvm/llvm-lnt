@@ -255,6 +255,11 @@ among the rows shown, a click with Shift held acts as a plain click. A checkbox 
 or deselects them all if they are all selected already. It, and any other change
 to the selection than a click on a row, leaves the anchor where it is.
 
+In a list whose rows' text can be selected (GR7, CP2), dragging across the text
+selects it, and the click that ends the drag changes no row. Any other click on
+a row acts on it, even on text selected before. A click with Shift held, or a
+double-click, selects no text.
+
 
 ## AR11: Invalid Input
 

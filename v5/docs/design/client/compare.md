@@ -191,8 +191,9 @@ the table has no other row.
 hides the test: the row stays in the table, greyed out and in the same
 position, but the test no longer counts in the comparison's results (see
 "Compared rows" below). There is no limit on how many tests can be shown.
-Clicking a row, Shift-clicking (see AR10) and the header checkbox work as in
-the Graph's test table (see GR7), on the rows currently in the table.
+Clicking a row, Shift-clicking (see AR10), selecting a row's text and the
+header checkbox work as in the Graph's test table (see GR7), on the rows
+currently in the table.
 Double-clicking a row hides all the other rows in the table. Double-clicking it
 again, when it is the only row shown, shows all of them again. Tests that are
 not in the table, because of the test filter, the filters, "Hide unchanged" or

@@ -22,6 +22,7 @@ import {
   selectButton,
 } from './select.ts'
 import { table } from './tables.ts'
+import { clickText, dragAcross, selectedText } from './text-selection.ts'
 
 /** A page of a cursor-paginated list (I2). */
 interface ListPage<Item> {
@@ -173,6 +174,21 @@ test('restores the chart from its URL, after a reload too', async ({ page }) => 
 
   await expect(tracesOf(page)).toHaveCount(2)
   await expect(page.getByText(/^1 of \d+ tests selected$/)).toBeVisible()
+})
+
+test("selects a test's name without selecting the test, which a click on the name does (AR10, GR7)", async ({
+  page,
+}) => {
+  await page.goto(GRAPHED)
+  const name = table(page, 'Tests').getByText(TEST, { exact: true })
+
+  await dragAcross(name)
+  expect(await selectedText(page)).toBe(TEST)
+  await expect(testBox(page, TEST)).not.toBeChecked()
+
+  await clickText(name)
+  await expect(testBox(page, TEST)).toBeChecked()
+  expect(await selectedText(page)).toBe('')
 })
 
 /** The Dashboard's Execution Time card of libc++ › Microbenchmarks (DA2). */

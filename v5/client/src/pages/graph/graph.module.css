@@ -77,7 +77,7 @@
   text-decoration: underline;
 }
 
-/* A test's row, whose text stays selectable, for copying names. */
+/* A test's row, which a click toggles (GR7). No `user-select: none`: names can be copied. */
 .testRow {
   cursor: pointer;
 }
