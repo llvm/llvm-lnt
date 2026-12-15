@@ -20,6 +20,7 @@ import {
   type RowSelection,
 } from '../../components/range-selection'
 import { SelectAllBox, SelectBox } from '../../components/select-box'
+import { endsSelection, pressRangeRow } from '../../components/selectable-rows'
 import { useStoreValue, ValueStore } from '../../value-store'
 import styles from './graph.module.css'
 
@@ -55,7 +56,7 @@ interface Props {
  * filter hides included. A selected test shows its colour on the chart, and whether its data
  * is still loading. The table is the chart's legend, with the machines' chips: hovering a row
  * emphasizes the test's lines on the chart, and hovering one of them highlights its row, if it is
- * shown (GR7).
+ * shown (GR7). The rows' text can be selected without toggling them (AR26).
  */
 export function TestTable({
   all,
@@ -119,6 +120,7 @@ export function TestTable({
       onClick: (event: MouseEvent) => {
         // The checkbox handles its own clicks.
         if ((event.target as HTMLElement).closest('input') !== null) return
+        if (endsSelection()) return
         rows.click(test, event.shiftKey)
       },
       onDoubleClick: (event: MouseEvent) => {
@@ -126,10 +128,7 @@ export function TestTable({
           rows.replace(isolateRow(rows.selected(), shown, test, rows.inverted()), test)
         }
       },
-      // Shift selects a range of rows, and a double-click isolates one, rather than text.
-      onMouseDown: (event: MouseEvent) => {
-        if (event.shiftKey || event.detail > 1) event.preventDefault()
-      },
+      onMouseDown: pressRangeRow,
       onMouseEnter: () => emphasis.set(test),
     }),
     [rows, shown, emphasis],

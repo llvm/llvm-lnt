@@ -286,10 +286,12 @@
   font-size: 0.8rem;
 }
 
-/* A test's row, which a click hides or shows (CP2). */
+/*
+ * A test's row, which a click hides or shows (CP2). No `user-select: none`: its text can be
+ * selected (AR26).
+ */
 .testRow {
   cursor: pointer;
-  user-select: none;
 }
 
 /*

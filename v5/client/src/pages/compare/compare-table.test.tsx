@@ -8,6 +8,7 @@ import { headersOf, main, query, renderPage, search, settle, table } from '../..
 import { mockClipboard } from '../../test/clipboard'
 import { fakeLayout } from '../../test/layout'
 import { resize } from '../../test/resize-observer'
+import { dragAcross, selectedText } from '../../test/text-selection'
 import { uuidOf } from '../../test/fixtures'
 import { statisticsOver } from './columns'
 import {
@@ -192,6 +193,41 @@ describe('hidden tests (CP2)', () => {
     await user.click(showBox('d'))
     await user.keyboard('{Shift>}')
     await user.click(showBox('b'))
+    await user.keyboard('{/Shift}')
+
+    await waitFor(() => expect(query().hidden_test).toEqual(['a', 'b', 'd']))
+    expect(showBox('c')).toBeChecked()
+  })
+
+  it("selects a row's text without hiding the test, and keeps it on a right press", async () => {
+    mockWorld(CHANGES)
+    renderPage(COMPARED)
+    await comparison()
+    const user = userEvent.setup()
+    const name = screen.getByRole('cell', { name: 'a' })
+
+    await dragAcross(user, name)
+    expect(selectedText()).toBe('a')
+    expect(showBox('a')).toBeChecked()
+    // Kept for the context menu to copy, which a Ctrl-press opens on macOS. Without user-event,
+    // which would select text on any press.
+    fireEvent.mouseDown(name, { button: 2 })
+    fireEvent.mouseDown(name, { button: 0, ctrlKey: true })
+    expect(selectedText()).toBe('a')
+    expect(showBox('a')).toBeChecked()
+    expect(query().hidden_test).toBeUndefined()
+  })
+
+  it("hides a range with Shift held even while a row's text is selected", async () => {
+    mockWorld(CHANGES)
+    renderPage(COMPARED)
+    await comparison()
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('cell', { name: 'd' }))
+    await dragAcross(user, screen.getByRole('cell', { name: 'c' }))
+    await user.keyboard('{Shift>}')
+    await user.click(screen.getByRole('cell', { name: 'b' }))
     await user.keyboard('{/Shift}')
 
     await waitFor(() => expect(query().hidden_test).toEqual(['a', 'b', 'd']))

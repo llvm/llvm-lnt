@@ -19,6 +19,7 @@ import {
 } from '../../components/data-table'
 import { isolateRow, type RowSelection } from '../../components/range-selection'
 import { SelectAllBox, SelectBox } from '../../components/select-box'
+import { endsSelection, pressRangeRow } from '../../components/selectable-rows'
 import type { TableSort } from '../../components/table-sort'
 import { useStoreValue, ValueStore } from '../../value-store'
 import type { CompareColumn, GeomeanRow, Row } from './columns'
@@ -136,7 +137,7 @@ interface Props extends TableView {
  * they differ, the test's status and a link to its profiles, if both sides have one, sorted by any
  * column but the last, with the geomean summary row first.
  * Rows are hidden and shown with their checkboxes, a click on the row, a range at a time with Shift
- * (AR10), or all but one with a double-click.
+ * (AR10), or all but one with a double-click. Selecting their text hides none (AR26).
  */
 export function CompareTable({
   rows,
@@ -221,6 +222,7 @@ export function CompareTable({
 
   // The rows' handlers, on the box holding the table rather than on each of thousands of rows.
   const onClick = (event: MouseEvent) => {
+    if (endsSelection()) return
     const test = clickedTest(event.target)
     if (test !== null) hidden.click(test, event.shiftKey)
   }
@@ -231,11 +233,8 @@ export function CompareTable({
       hidden.replace(isolateRow(hidden.selected(), shownTests.get(), test, hidden.inverted()))
     }
   }
-  // Shift selects a range of rows, and a double-click isolates one, rather than text.
   const onMouseDown = (event: MouseEvent) => {
-    if (rowTestOf(event.target) !== null && (event.shiftKey || event.detail > 1)) {
-      event.preventDefault()
-    }
+    if (rowTestOf(event.target) !== null) pressRangeRow(event)
   }
 
   return (

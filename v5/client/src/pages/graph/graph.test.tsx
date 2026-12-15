@@ -23,6 +23,7 @@ import {
 } from '../../test/page'
 import { optionsIn, pickOption, pickSuite, selectButton } from '../../test/select'
 import { server } from '../../test/server'
+import { dragAcross, selectedText } from '../../test/text-selection'
 import {
   COMMITS,
   GRAPH_SUITE,
@@ -699,6 +700,38 @@ describe('the selection (GR6, GR7, GR14)', () => {
 
     const user = userEvent.setup()
     await user.click(testTable().getByText('a'))
+    await shiftClick(user, 'c')
+
+    expect(currentUrl()).toBe(`${GRAPHED}&test=a&test=b&test=c`)
+  })
+
+  it("selects a row's text without toggling the test, and keeps it on a right press", async () => {
+    mockWorld()
+    renderPage(GRAPHED)
+    await waitFor(() => expect(listed()).toHaveLength(4))
+    const user = userEvent.setup()
+    const name = testTable().getByText('b')
+
+    await dragAcross(user, name)
+    expect(selectedText()).toBe('b')
+    expect(box('b')).not.toBeChecked()
+    // Kept for the context menu to copy, which a Ctrl-press opens on macOS. Without user-event,
+    // which would select text on any press.
+    fireEvent.mouseDown(name, { button: 2 })
+    fireEvent.mouseDown(name, { button: 0, ctrlKey: true })
+    expect(selectedText()).toBe('b')
+    expect(box('b')).not.toBeChecked()
+    expect(currentUrl()).toBe(GRAPHED)
+  })
+
+  it("selects a range with Shift held even while a row's text is selected", async () => {
+    mockWorld()
+    renderPage(GRAPHED)
+    await waitFor(() => expect(listed()).toHaveLength(4))
+    const user = userEvent.setup()
+
+    await user.click(testTable().getByText('a'))
+    await dragAcross(user, testTable().getByText('d'))
     await shiftClick(user, 'c')
 
     expect(currentUrl()).toBe(`${GRAPHED}&test=a&test=b&test=c`)

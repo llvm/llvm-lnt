@@ -21,6 +21,7 @@ import { ownSuite } from './own-suite.ts'
 import { pickOption, pickSuggestion, pickSuite, selectButton, typeInto } from './select.ts'
 import { plotOf, pointOf, type PlotDiv } from './plot.ts'
 import { column, rows, table } from './tables.ts'
+import { clickText, dragAcross, selectedText } from './text-selection.ts'
 
 type Schemas = components['schemas']
 
@@ -408,6 +409,32 @@ test('highlights the row of the bar hovered on the chart (CP5)', async ({ page, 
   const highlighted = () => highlightedRows(comparison)
   await expect.poll(highlighted).toHaveLength(1)
   await expect(label).toContainText((await highlighted())[0]!)
+})
+
+test("selects a test's name without hiding the test, which a click on the name does (AR10, CP2)", async ({
+  page,
+  request,
+}) => {
+  const [older, newer] = await newestCommits(request)
+  await page.goto(
+    `/compare?project_a=libcxx&suite_a=benchmarks&machine_a=${LINUX}&commit_a=${older.value}` +
+      `&project_b=libcxx&suite_b=benchmarks&machine_b=${LINUX}&commit_b=${newer.value}` +
+      '&metric=execution_time',
+  )
+  const comparison = table(page, 'Comparison')
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  // The first test's name, after the geomean's row and the test's checkbox.
+  const name = rows(comparison).nth(1).locator('td').nth(1)
+  const test = (await name.textContent())!
+  const box = comparison.getByRole('checkbox', { name: `Show ${test}`, exact: true })
+
+  await dragAcross(name)
+  expect(await selectedText(page)).toBe(test)
+  await expect(box).toBeChecked()
+
+  await clickText(name)
+  await expect(box).not.toBeChecked()
+  expect(await selectedText(page)).toBe('')
 })
 
 test("shows a bar's details, linking to the test's history on the Graph page (CP3)", async ({

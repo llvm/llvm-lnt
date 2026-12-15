@@ -683,3 +683,13 @@ empty while another branch has data. The Schema tab warns of such a
 followed by a muted `default`, while it is the default: when the list holds it.
 "No branch" and a first entry shown in its place are not marked. The closed
 control shows the branch picked without the mark.
+
+
+## AR26: Selectable Row Text
+
+In a list whose rows a click acts on, a row's text can still be selected where a
+page says so (GR7, CP2, TS5). Dragging across a row's text selects it, and the
+click that ends the drag does not act on the row. Any other click that acts on a
+row does so even on text already selected. Opening the context menu on a row
+keeps its text selected, for the menu to copy. A click with Shift held, or a
+double-click, that acts on the list selects no text.

@@ -13,6 +13,7 @@ import { HARDENED, TAG, uuidFor } from '../tools/synthetic.ts'
 import { adminToken, BENCHMARKS, expect, test } from './fixtures.ts'
 import { clickSuggestion, pickOption, pickSuggestion, typeInto } from './select.ts'
 import { column, rows, settled, table } from './tables.ts'
+import { clickText, dragAcross, selectedText } from './text-selection.ts'
 
 type RegressionDetail = components['schemas']['RegressionDetail']
 
@@ -208,6 +209,24 @@ test('a click on a row opens the regression', async ({ page }) => {
   )
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     /^Regression: .*filesystem::path/,
+  )
+})
+
+test("selects a row's text without opening the regression, which a click on the text does (AR10, TS5)", async ({
+  page,
+}) => {
+  await page.goto('/projects/libcxx/suites/benchmarks?tab=regressions&state=fixed')
+  const row = rows(table(page, 'Regressions')).first()
+  await expect(row).toContainText('filesystem::path')
+  const state = row.locator('td').nth(COLUMN.state)
+
+  await dragAcross(state)
+  expect(await selectedText(page)).toBe('fixed')
+  await expect(page).toHaveURL('/projects/libcxx/suites/benchmarks?tab=regressions&state=fixed')
+
+  await clickText(state)
+  await expect(page).toHaveURL(
+    /^.*\/projects\/libcxx\/suites\/benchmarks\/regressions\/[0-9a-f-]{36}$/,
   )
 })
 
