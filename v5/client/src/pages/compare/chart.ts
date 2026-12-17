@@ -1,7 +1,7 @@
 /**
- * What the Compare page's chart draws (CP3): a bar per compared test, sorted by ratio, on a log2
- * axis labelled with percentage changes, and the shadows' lines (CP8), computed apart from the
- * chart.
+ * What the Compare page's chart draws (CP3): a bar per compared test, sorted by the value it plots,
+ * on a log2 axis labelled with percentage changes, those off-scale beyond it, and the shadows'
+ * lines (CP8), computed apart from the chart.
  */
 
 import type { Dash, Layout, PlotData } from 'plotly.js'
@@ -15,43 +15,121 @@ import { LABELS, type ComparisonRow, type Status, type Values } from './comparis
 export type Plottable = Pick<Values, 'a' | 'b' | 'ratio' | 'deltaPct'> & { test: string }
 
 /**
- * A compared row the chart can plot: one whose ratio is defined and positive (CP2), with where its
- * bar reaches on the chart's axis, `y`: the log2 of its ratio.
+ * A compared row the chart can plot, with `y`, the value it plots (see `plottedValue`): infinite
+ * for a row drawn off-scale.
  */
 export type Bar<R extends Plottable = Plottable> = R & {
   y: number
   a: number
   b: number
-  ratio: number
   deltaPct: number
 }
 
 /**
- * The bars of `rows`, the compared rows, sorted by ratio, ascending, ties by test name. A row is
- * left out when only one side has a value, with a zero baseline, or when its ratio is not positive,
- * which log2 is undefined for (CP2 "Chart Y-axis").
+ * The value the chart plots for a test whose sides' values are `a` and `b` (CP2 "Chart Y-axis"):
+ * `log2(|b| / |a|)`, which is -Infinity when `b` is 0, Infinity when only `a` is, and 0 when both
+ * are. Null when they have opposite signs, which it is undefined for: a zero has no sign.
  */
-export function chartBars<R extends Plottable>(rows: readonly R[]): Bar<R>[] {
-  const bars: Bar<R>[] = []
-  for (const row of rows) {
-    const { a, b, ratio, deltaPct } = row
-    if (a === null || b === null || ratio === null || deltaPct === null || ratio <= 0) continue
-    bars.push({ ...row, y: Math.log2(ratio), a, b, ratio, deltaPct })
-  }
-  return bars.sort((x, y) => x.ratio - y.ratio || compareStrings(x.test, y.test))
+export function plottedValue(a: number, b: number): number | null {
+  if (a * b < 0) return null
+  if (a === 0) return b === 0 ? 0 : Infinity
+  return Math.log2(Math.abs(b) / Math.abs(a))
 }
 
 /**
- * Where the points of a series -- the bars, or a shadow's line -- sorted by ratio, are drawn on an
- * x-axis of `slots` slots, at least as many as the points: the slots the series lacks are left
- * empty at its 0% crossing, after its points whose ratio is below 1, so that both its ends line up
- * with those of the series that fill the axis (CP8). The ratio decides rather than Delta %, whose
- * sign differs from the axis's when the baseline is negative.
+ * The bars of `rows`, the compared rows, sorted by the value they plot, ascending, ties by test
+ * name. A row is left out when only one side has a value, when its values have opposite signs, or
+ * with a zero baseline unless the comparison is `exact`, without which it has no status (CP2
+ * "Chart Y-axis").
+ */
+export function chartBars<R extends Plottable>(rows: readonly R[], exact: boolean): Bar<R>[] {
+  const bars: Bar<R>[] = []
+  for (const row of rows) {
+    const { a, b, deltaPct } = row
+    if (a === null || b === null || deltaPct === null || (a === 0 && !exact)) continue
+    const y = plottedValue(a, b)
+    if (y !== null) bars.push({ ...row, y, a, b, deltaPct })
+  }
+  // Compared rather than subtracted when equal, since two infinities subtract to NaN.
+  return bars.sort((x, y) => (x.y === y.y ? 0 : x.y - y.y) || compareStrings(x.test, y.test))
+}
+
+/**
+ * Where the points of a series -- the bars, or a shadow's line -- sorted by the value they plot,
+ * are drawn on an x-axis of `slots` slots, at least as many as the points: the slots the series
+ * lacks are left empty at its 0% crossing, after its points below 0, so that both its ends line up
+ * with those of the series that fill the axis (CP8). The plotted value decides rather than Delta %,
+ * whose sign differs from the axis's when the baseline is negative.
  */
 export function positionsOf(points: readonly Bar[], slots: number): number[] {
   const empty = slots - points.length
-  const below = points.filter((point) => point.ratio < 1).length
+  const below = points.filter((point) => point.y < 0).length
   return points.map((_, i) => (i < below ? i : i + empty))
+}
+
+/**
+ * The scale of the chart's y-axis (CP3): the range of the finite values it plots, and where it
+ * draws the off-scale ones, beyond them, on each side that has some.
+ */
+export interface ChartScale {
+  /** The range of the finite values plotted, from 0, and the largest of their sizes. */
+  min: number
+  max: number
+  finite: number
+  /** Whether some points are off-scale at the top, or at the bottom. */
+  top: boolean
+  bottom: boolean
+  /**
+   * From 0, on either side, where the finite scale ends, where the off-scale points are drawn, and
+   * where their area ends: beyond the largest size of a finite value, or `FALLBACK` when there is
+   * none, by the factors `EDGE`, `OFF_SCALE` and `END`.
+   */
+  edge: number
+  offScale: number
+  end: number
+}
+
+/** The largest size of a finite value the off-scale points are drawn beyond when none is: +100%. */
+const FALLBACK = 1
+
+/** How far, relative to it, the finite scale ends, the off-scale points are, and their area too. */
+const [EDGE, OFF_SCALE, END] = [1.12, 1.32, 1.48]
+
+/**
+ * The scale of `bars` and of the shadows' points, `shadows`: every off-scale point at the same
+ * distance from 0, so that zooming only clips them (CP3).
+ */
+export function chartScale(
+  bars: readonly Bar[],
+  shadows: readonly (readonly Bar[])[] = [],
+): ChartScale {
+  let [min, max, top, bottom] = [0, 0, false, false]
+  for (const list of [bars, ...shadows]) {
+    for (const { y } of list) {
+      if (y === Infinity) top = true
+      else if (y === -Infinity) bottom = true
+      else if (y < min) min = y
+      else if (y > max) max = y
+    }
+  }
+  const finite = Math.max(-min, max)
+  const unit = finite || FALLBACK
+  const [edge, offScale, end] = [unit * EDGE, unit * OFF_SCALE, unit * END]
+  return { min, max, finite, top, bottom, edge, offScale, end }
+}
+
+/** Where a point plotting `y` is drawn on a chart of `scale`: off-scale beyond the finite scale. */
+export function heightOf(y: number, { offScale }: ChartScale): number {
+  return Number.isFinite(y) ? y : Math.sign(y) * offScale
+}
+
+/**
+ * The range the ticks of a chart of `scale` span when it is not zoomed: its finite values, from 0,
+ * and on a side with off-scale points, its whole finite scale, as far from 0 as the largest size of
+ * a finite value, so that the scale an off-scale bar crosses can be read.
+ */
+export function finiteRange({ min, max, finite, top, bottom }: ChartScale): [number, number] {
+  return [bottom ? -finite : min, top ? finite : max]
 }
 
 /** The share of each bar's slot left empty between it and the next. */
@@ -104,22 +182,23 @@ function statusLine({ status, change, replicates }: ComparisonRow): string {
 }
 
 /**
- * Where `bars` are drawn, at `positions` (see `positionsOf`), and their tooltip, giving the test,
- * followed by a line holding `label` if any, the exact ratio, both sides' values and Delta % (CP3),
- * then the lines `after` gives, if any, as HTML. The test, the label and those lines are passed as
- * data rather than written into the template: Plotly reads them as HTML, and the template would
- * read `%{` in them as its own.
+ * Where `bars` are drawn, at `positions` (see `positionsOf`), on a chart of `scale`, and their
+ * tooltip, giving the test, followed by a line holding `label` if any, the Ratio, both sides'
+ * values and Delta %, as the table shows them (CP3), then the lines `after` gives, if any, as
+ * HTML. The test, the label and those lines are passed as data rather than written into the
+ * template: Plotly reads them as HTML, and the template would read `%{` in them as its own.
  */
 function plotted<R extends Plottable>(
   bars: readonly Bar<R>[],
   positions: readonly number[],
+  scale: ChartScale,
   { label, after }: { label?: string; after?: (bar: Bar<R>) => string },
 ): Partial<PlotData> {
   const before = label === undefined ? '' : `<br>${escapeHtml(label)}`
   return {
     // A copy, since Plotly writes into what it draws (see chart.tsx).
     x: [...positions],
-    y: bars.map((bar) => bar.y),
+    y: bars.map((bar) => heightOf(bar.y, scale)),
     customdata: bars.map((bar) => [
       escapeHtml(bar.test),
       formatRatio(bar.ratio),
@@ -137,21 +216,33 @@ function plotted<R extends Plottable>(
 }
 
 /**
- * The bars, at `positions`, as one Plotly trace, coloured by status, whose tooltips give the
+ * The bars, at `positions`, on a chart of `scale`, as one Plotly trace, coloured by status, those
+ * off-scale hatched, so that they are told apart without their colour, and whose tooltips give the
  * status, with its confidence interval or why it has none, and a last line saying that clicking a
  * bar shows its details (CP3).
  */
 export function barTrace(
   bars: readonly Bar<ComparisonRow>[],
   positions: readonly number[],
+  scale: ChartScale,
 ): Partial<PlotData> {
   return {
     type: 'bar',
     name: 'comparison',
-    ...plotted(bars, positions, {
+    ...plotted(bars, positions, scale, {
       after: (bar) => `${statusLine(bar)}<br><i>Click for details</i>`,
     }),
-    marker: { color: bars.map((bar) => STATUS_COLORS[bar.status]) },
+    marker: {
+      color: bars.map((bar) => STATUS_COLORS[bar.status]),
+      pattern: {
+        shape: bars.map((bar) => (Number.isFinite(bar.y) ? '' : '/')),
+        fillmode: 'overlay',
+        fgcolor: '#ffffff',
+        fgopacity: 0.8,
+        size: 6,
+        solidity: 0.35,
+      },
+    },
     // Plotly would otherwise make the bars as wide as the smallest distance between two, which is
     // several slots when empty slots separate every bar from the next.
     width: 1 - BAR_GAP,
@@ -160,12 +251,14 @@ export function barTrace(
 
 /**
  * The comparison of the `index`th shadow, which `label` names on a line of the tooltips after the
- * test's, as a thin line through its points, sorted by their own ratios, at `positions`, in its
- * colour and dash pattern, with its marker at each point while they have `markers` (CP8).
+ * test's, as a thin line through its points, sorted by the values they plot, at `positions`, on a
+ * chart of `scale`, its off-scale points at the bars' height, in its colour and dash pattern, with
+ * its marker at each point while they have `markers` (CP8).
  */
 export function shadowTrace(
   points: readonly Bar[],
   positions: readonly number[],
+  scale: ChartScale,
   index: number,
   label: string,
   markers: boolean,
@@ -176,7 +269,7 @@ export function shadowTrace(
     mode: traceMode(points.length, markers),
     name: `shadow ${index + 1}`,
     // A point of a line has no details, nor a status (CP8).
-    ...plotted(points, positions, { label }),
+    ...plotted(points, positions, scale, { label }),
     // Plotly takes lengths as well as the names of its own patterns, which are all its types allow.
     line: { color, width: 1.5, dash: dash as Dash },
     marker: { color, size: 6, symbol: marker.symbol, maxdisplayed: MAX_DISPLAYED_MARKERS },
@@ -244,26 +337,80 @@ export function ratioTicks(min: number, max: number): { tickvals: number[]; tick
 }
 
 /**
- * The range the chart spans when not zoomed: its bars, from 0, and the shadows' points, if any,
- * which the ticks are computed over.
+ * The ticks of the y-axis over `[low, high]`, the range shown, on a chart of `scale` (CP3): on a
+ * side with off-scale points, only within the finite scale, up to the largest finite value, and
+ * none in their area. With no finite value but 0, that leaves 0% alone.
  */
-export function chartExtent(
-  bars: readonly Bar[],
-  shadows: readonly (readonly Bar[])[] = [],
-): [number, number] {
-  let min = 0
-  let max = 0
-  for (const list of [bars, ...shadows]) {
-    for (const { y } of list) {
-      if (y < min) min = y
-      if (y > max) max = y
-    }
+export function chartTicks(
+  low: number,
+  high: number,
+  { finite, top, bottom }: ChartScale,
+): { tickvals: number[]; ticktext: string[] } {
+  const [lowest, highest] = [bottom ? -finite : -Infinity, top ? finite : Infinity]
+  const [from, to] = [Math.max(low, lowest), Math.min(high, highest)]
+  if (from > to) return { tickvals: [], ticktext: [] }
+  // The ticks over a range may reach a little beyond it.
+  const { tickvals, ticktext } = ratioTicks(from, to)
+  const kept = (_: unknown, i: number) => tickvals[i] >= lowest && tickvals[i] <= highest
+  return { tickvals: tickvals.filter(kept), ticktext: ticktext.filter(kept) }
+}
+
+/** The shading of the off-scale areas, the line where the finite scale ends, and their labels. */
+const OFF_SCALE_FILL = '#f3f4f6'
+const SCALE_END = '#6b7280'
+const OFF_SCALE_LABEL = '#374151'
+
+/**
+ * The off-scale areas of a chart of `scale` (CP3), on each side that has off-scale points: a
+ * dashed line where the finite scale ends, a shaded area beyond it, which holds the off-scale
+ * points, and a label, `from 0` at the top and `to 0` at the bottom, over a background of its own,
+ * since it may be drawn over the bars.
+ */
+function offScaleAreas(scale: ChartScale): Pick<Layout, 'shapes' | 'annotations'> {
+  const sides = [
+    { drawn: scale.top, sign: 1, text: 'from 0' },
+    { drawn: scale.bottom, sign: -1, text: 'to 0' },
+  ].filter((side) => side.drawn)
+  const across = { xref: 'paper', x0: 0, x1: 1, yref: 'y' } as const
+  return {
+    shapes: sides.flatMap(({ sign }) => [
+      {
+        ...across,
+        type: 'rect',
+        y0: sign * scale.edge,
+        y1: sign * scale.end,
+        fillcolor: OFF_SCALE_FILL,
+        line: { width: 0 },
+        layer: 'below',
+      },
+      {
+        ...across,
+        type: 'line',
+        y0: sign * scale.edge,
+        y1: sign * scale.edge,
+        line: { color: SCALE_END, width: 1, dash: 'dash' },
+      },
+    ]),
+    annotations: sides.map(({ sign, text }) => ({
+      text,
+      showarrow: false,
+      xref: 'paper',
+      x: 0,
+      xanchor: 'left',
+      yref: 'y',
+      // Between the off-scale points and the end of their area.
+      y: (sign * (scale.offScale + scale.end)) / 2,
+      yanchor: 'middle',
+      font: { size: 11, color: OFF_SCALE_LABEL },
+      bgcolor: 'rgba(255, 255, 255, 0.85)',
+    })),
   }
-  return [min, max]
 }
 
 interface LayoutOptions {
   ticks: { tickvals: number[]; ticktext: string[] }
+  /** The scale of the y-axis, whose off-scale areas the layout draws. */
+  scale: ChartScale
   /** What the comparison is: a new value resets what the user did to the chart (CP3 "Zoom"). */
   revision: string
   /** Whether to say that there is nothing to plot (CP3 "Empty state"). */
@@ -273,17 +420,25 @@ interface LayoutOptions {
 }
 
 /**
- * The chart's layout: no labels on the x-axis, whose bars are tests, and the y-axis labelled with
- * percentage changes at the positions of `ticks`. A zoom is kept until `revision` changes, and the
- * axes otherwise fit what is plotted (CP3).
+ * The chart's layout: no labels on the x-axis, whose bars are tests, the y-axis labelled with
+ * percentage changes at the positions of `ticks`, and the off-scale areas of `scale`. A zoom is
+ * kept until `revision` changes, and the axes otherwise fit what is plotted, the off-scale areas
+ * included, which Plotly fits its range to (CP3).
  */
-export function compareLayout({ ticks, revision, empty, slots }: LayoutOptions): Partial<Layout> {
+export function compareLayout({
+  ticks,
+  scale,
+  revision,
+  empty,
+  slots,
+}: LayoutOptions): Partial<Layout> {
+  const { shapes, annotations } = offScaleAreas(scale)
   return {
     margin: { t: 10, r: 20, b: 40, l: 70 },
     xaxis: {
       showticklabels: false,
       zeroline: false,
-      title: { text: 'Tests, by ratio' },
+      title: { text: 'Tests, by change' },
       // Plotly pads the bars by half the smallest distance between two on either side, which is
       // several slots when empty slots separate every bar from the next: the slots bound the axis.
       autorangeoptions: { clipmin: -0.5, clipmax: slots - 0.5 },
@@ -292,6 +447,7 @@ export function compareLayout({ ticks, revision, empty, slots }: LayoutOptions):
     showlegend: false,
     hovermode: 'closest',
     uirevision: revision,
-    annotations: noDataAnnotations(empty),
+    shapes,
+    annotations: [...annotations, ...noDataAnnotations(empty)],
   }
 }

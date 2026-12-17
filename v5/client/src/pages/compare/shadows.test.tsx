@@ -14,6 +14,7 @@ import {
   chart,
   COMPARED,
   comparison,
+  EXACT,
   mockWorld,
   runBox,
   sideOf,
@@ -284,6 +285,58 @@ describe('the shadows (CP8)', () => {
     await pickOption('Run aggregation', 'max')
     await waitFor(() => expect(line()?.y).toEqual([4]))
     expect(barsOf()).toEqual([4])
+  })
+
+  /** Against side A, the shadow drops a to 0, and b from 0; side B halves a and c. */
+  const ZEROS = {
+    runs: { 'm1/c1': ['1'], 'm1/c2': ['3'], 'm2/c2': ['4'] },
+    samples: {
+      '1': [
+        ['a', 1],
+        ['b', 0],
+        ['c', 1],
+      ] as [string, number][],
+      '3': [
+        ['a', 0],
+        ['b', 2],
+        ['c', 4],
+      ] as [string, number][],
+      '4': [
+        ['a', 0.5],
+        ['b', 0],
+        ['c', 0.5],
+      ] as [string, number][],
+    },
+  }
+
+  it("draws its points going to 0 off-scale, at the bars' height, but no zero baseline", async () => {
+    mockWorld(ZEROS)
+    renderPage(SHADOWED)
+
+    await waitFor(() => expect(line()?.tests).toEqual(['a', 'c']))
+    expect(chips()).toEqual(['●Shadow: llvm › libcxx › m1 › c2 · 2 tests'])
+    expect(barsOf()).toEqual([-1, -1])
+    const [gone, quadrupled] = line()!.y
+    expect(quadrupled).toBe(2)
+    // Beyond the largest finite value, the shadow's.
+    expect(gone).toBeLessThan(-2)
+    expect(chart().layout.annotations?.map((annotation) => annotation.text)).toEqual(['to 0'])
+  })
+
+  it('draws its zero baselines off-scale too when its comparison is exact', async () => {
+    mockWorld({ ...ZEROS, suites: EXACT.suites })
+    renderPage(SHADOWED)
+
+    await waitFor(() => expect(line()?.tests).toEqual(['a', 'c', 'b']))
+    expect(chips()).toEqual(['●Shadow: llvm › libcxx › m1 › c2 · 3 tests'])
+    // The bars: a and c halved, b from 0 to 0.
+    expect(barsOf()).toEqual([-1, -1, 0])
+    const [gone, , from] = line()!.y
+    expect(from).toBe(-gone)
+    expect(chart().layout.annotations?.map((annotation) => annotation.text)).toEqual([
+      'from 0',
+      'to 0',
+    ])
   })
 
   it('draws its line, and fits it, when no compared test has a bar', async () => {

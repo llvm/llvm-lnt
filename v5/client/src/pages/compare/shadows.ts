@@ -28,7 +28,7 @@ import {
   type ComparisonRow,
 } from './comparison'
 import { hasFailed, sidesRuns } from './loading'
-import { offeredMetrics } from './metrics'
+import { comparedExactly, offeredMetrics } from './metrics'
 import { runsParam, selectedRuns } from './run-selection'
 import type { Settings } from './settings'
 import { formatShadow, MAX_SHADOWS, shadowOf, uniqueShadows, type ShadowSpec } from './shadow-specs'
@@ -184,7 +184,10 @@ export function useShadows(
 /** The samples of a shadow that has none for the metric compared. */
 const NO_SAMPLES: Sample[][] = []
 
-/** A shadow's line: its points, sorted by their ratios, once they are known, and what names it. */
+/**
+ * A shadow's line: its points, sorted by the values they plot, once they are known, and what names
+ * it.
+ */
 export interface ShadowLine {
   label: string
   points: Bar[] | undefined
@@ -192,10 +195,10 @@ export interface ShadowLine {
 
 /**
  * The shadows' lines, a shadow's at its position among them: the tests the chart plots,
- * `plotted`, compared between side A, whose suite is `schemaA`, and the shadow, sorted by their
- * own ratios. A line's points are unknown (undefined) until there is a comparison and all the
- * shadow's samples have arrived. A shadow plots no test unless side A's suite and its own both
- * offer `metric`.
+ * `plotted`, compared between side A, whose suite is `schemaA`, and the shadow, sorted by the
+ * values they plot there. A line's points are unknown (undefined) until there is a comparison and
+ * all the shadow's samples have arrived. A shadow plots no test unless side A's suite and its own
+ * both offer `metric`.
  */
 export function useShadowLines(
   shadows: readonly ShadowState[],
@@ -226,15 +229,19 @@ export function useShadowLines(
       ),
     [runSamples, name, sampleAgg, runAgg],
   )
+  // Whether each shadow's comparison with side A is exact, as the main one's may be (CP8).
+  const exact = useSameElements(
+    shadows.map(({ schema }) => comparedExactly(name, schemaA, schema)),
+  )
   const bars = useMemo(
     () =>
-      values.map((ofShadow) =>
+      values.map((ofShadow, i) =>
         // Without statistics or statuses, which a shadow does not have (CP8).
         tests && valuesA && ofShadow
-          ? chartBars(tests.map(({ test }) => valueRow(test, valuesA, ofShadow)))
+          ? chartBars(tests.map(({ test }) => valueRow(test, valuesA, ofShadow)), exact[i])
           : undefined,
       ),
-    [values, tests, valuesA],
+    [values, tests, valuesA, exact],
   )
   // The same for as long as the labels are, so that the chart is not drawn again whenever a run's
   // samples change state.

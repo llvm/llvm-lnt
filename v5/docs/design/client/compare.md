@@ -184,7 +184,7 @@ the table has no other row.
 | Value B  | Aggregated metric value from side B, or N/A when it has none |
 | Delta    | `vB - vA`                                                |
 | Delta %  | `(vB - vA) / \|vA\| * 100`; see Computation Reference for sign convention and edge cases |
-| Ratio    | `vB / vA`; same quantity plotted on the chart as `log2(Ratio)` |
+| Ratio    | `vB / vA`; the chart plots its logarithm (see Computation Reference) |
 | Status   | Improved / Regressed / Unchanged / Inconclusive / N/A; see Computation Reference for classification rules |
 
 **Hidden tests.** Each row has a checkbox, checked by default. Unchecking it
@@ -433,39 +433,63 @@ single point would be, so that it is never `inconclusive`. In an exact
 comparison, its Status comes from the sign of its Delta instead, as a test's
 does (see "Exact comparison"). When N is 0, the row shows N/A throughout.
 
-**Chart Y-axis.** The chart plots `log2(Ratio)` = `log2(vB / vA)`. The log2
+**Chart Y-axis.** The chart plots, for each test, its *plotted value*
+`log2(|vB| / |vA|)`, which is `log2(Ratio)` when neither side is 0. The log2
 scale makes equal multiplicative changes symmetric: a 2x speedup (ratio = 0.5)
 and a 2x slowdown (ratio = 2.0) appear at -1 and +1 respectively, equidistant
 from zero.
 
-A compared row is left off the chart when any of these conditions hold:
-- Only one side has a value
-- `vA = 0` (ratio undefined)
-- Ratio <= 0 (log2 undefined -- occurs when `vA` and `vB` have opposite signs,
-  or when `vB = 0`)
+A zero has no sign, so a side of 0 never has the opposite sign of the other:
+-5 to 0 is plotted as 5 to 0 is. The plotted value is:
+- -∞ when `vB = 0` and `vA` is not;
+- +∞ when `vA = 0` and `vB` is not, though Ratio is N/A;
+- 0 when both are 0.
+
+The chart draws the infinite ones off-scale (see CP3). A compared row is left
+off the chart when only one side has a value, when `vA` and `vB` have opposite
+signs, which leaves the logarithm undefined, or when `vA = 0` and the
+comparison is not exact, which leaves its status N/A (see "N/A"). In an exact
+comparison, a zero baseline has a status, and is plotted.
 
 
 ### CP3: Chart
 
-A bar chart of the compared rows (see CP2), sorted by ratio. Rows that cannot be
-plotted are left out (see Computation Reference).
-- **X-axis**: the tests, sorted by ratio, ascending, a slot each; when a
-  shadow's line has more tests than the bars, some slots are left empty (see
-  CP8)
-- **Y-axis**: `log2(Ratio)` -- see Computation Reference. Tick labels show the
-  equivalent percentage change at "nice" values (+/-1%, +/-5%, +/-10%,
-  +/-50%, +/-100%, etc.), adapted to the range shown, so that zooming into a
-  narrow range shows finer ticks
-- Rendered as bars, one per test, colored by status (see CP2). The chart draws
-  no band for the margin: a bar is the change's Ratio, not its interval, and
-  may exceed the margin while its test is inconclusive.
+A bar chart of the compared rows (see CP2), sorted by their plotted value (see
+CP2 "Chart Y-axis"). Rows that cannot be plotted are left out.
+- **X-axis**: the tests, sorted by their plotted value, ascending, ties by test
+  name, a slot each: tests plotted at -∞ (only `vB` is 0) come first, and those
+  at +∞ (only `vA` is 0) last. When a shadow's line has more tests than the
+  bars, some slots are left empty (see CP8).
+- **Y-axis**: the plotted value. Tick labels show the equivalent percentage
+  change at "nice" values (+/-1%, +/-5%, +/-10%, +/-50%, +/-100%, etc.),
+  adapted to the range shown, so that zooming into a narrow range shows finer
+  ticks. Ticks are only shown within the finite scale (see "Off-scale"), which,
+  on a side with an off-scale area, they label up to its end when the user
+  hasn't zoomed. With no finite plotted value other than 0, the axis shows 0%
+  alone.
+- Rendered as bars, one per test, colored by status (see CP2). Nothing on the
+  chart shows the margin: a bar is the change's plotted value, not its
+  interval, and may exceed the margin while its test is inconclusive.
+- **Off-scale**: a bar whose plotted value is infinite is off-scale, at the top
+  for +∞ and at the bottom for -∞. The finite scale spans as far on either side
+  of 0% as the largest size of a finite plotted value among the bars and the
+  shadows' points (see CP8), or a fixed distance when there is none other than
+  0. On each side of the chart with off-scale bars or shadow points, a dashed
+  line marks where the finite scale ends, and beyond it, a lightly shaded
+  *off-scale area* holds them, all at the same distance from 0% on both sides.
+  Each area has a single label, `from 0` at the top and `to 0` at the bottom,
+  rather than a percentage, since a test going to 0 from a negative baseline
+  has a Delta % of +100%. An off-scale bar keeps its status color, and is
+  hatched, which no other bar is, so that it is recognizable without color.
+  Where the off-scale bars are drawn does not change with a zoom, which only
+  clips them.
 
 Interactivity:
-- **Hover**: tooltip showing test name, exact ratio, the values of both sides,
-  Delta %, the status with its confidence interval or why it has none, or, in
-  an exact comparison, that it was compared exactly, and a last line saying
-  that clicking the bar shows its details. It also highlights the bar's table
-  row (see CP5).
+- **Hover**: tooltip showing test name, Ratio, the values of both sides and
+  Delta %, as the table shows them (CP2), the status with its confidence
+  interval or why it has none, or, in an exact comparison, that it was compared
+  exactly, and a last line saying that clicking the bar shows its details. It
+  also highlights the bar's table row (see CP5).
 - **Details**: clicking a bar opens a popover beside it, which behaves as a
   Graph point's does (GR11), and whose accessible name is the test name. Where
   the bar is too wide to leave room beside it, as when it is the only one, the
@@ -502,7 +526,8 @@ Interactivity:
   the zoom. The user's zoom is kept when settings change, but is reset when the
   comparison is replaced: a different suite, machine, commit or runs on either
   side, swapping the sides, or a different metric. When the user hasn't
-  zoomed, both axes fit everything plotted: the bars and the shadows' lines.
+  zoomed, both axes fit everything plotted: the bars, the shadows' lines and
+  the off-scale areas.
   Zooming does not filter the table.
 - **Empty state**: when there is a comparison but neither the bars nor any
   shadow's line (see CP8) have anything to plot, the chart area displays "No
@@ -549,8 +574,8 @@ bar's layout stays stable. When there is no comparison, the bar renders nothing.
 The chart shows the compared rows (see CP2), so the test filter, the filters,
 "Hide unchanged", "Hide inconclusive" and the hidden tests affect the chart and
 the table in the same way. Hovering a chart bar highlights its table
-row, and hovering a table row highlights its chart bar. Neither scrolls the
-page or the table.
+row, and hovering a table row highlights its chart bar, even one of height 0.
+Neither scrolls the page or the table.
 
 
 ### CP6: Data Flow
@@ -705,17 +730,23 @@ be dismissed.
 
 **Rendering:**
 - Each shadow's comparison is computed the same way as the main one, between
-  side A and the shadow's runs. Its line plots the compared rows (see CP2) that
-  can be plotted in the shadow's comparison, each at its ratio there. A test can
-  have a point without a bar, or a bar without a point.
-- Each line is sorted by its own ratios, so a test's point on a line is not
-  necessarily above its bar. The x-axis has a slot for each test of whichever
-  of the bars and the lines has the most tests. The bars and each line with
-  fewer tests leave the slots they lack empty at their 0% crossing: after their
-  tests whose ratio is below 1, before the others. Their largest changes, at
-  either end, thus line up with the others'. An empty slot draws nothing and
-  has nothing to hover: a line joins its points on either side of it. The lines
-  are drawn over the bars, in the order the shadows were pinned.
+  side A and the shadow's runs, exactly when both their suites mark the metric
+  deterministic (see CP2 "Exact comparison"). Its line plots the compared rows
+  (see CP2) that can be plotted in the shadow's comparison (see CP2 "Chart
+  Y-axis"), each at its plotted value there: a zero baseline only when that
+  comparison is exact. A point whose plotted value is infinite is drawn in
+  the off-scale area, where the off-scale bars are (see CP3), with its line's
+  marker like any other point: only bars are hatched. A test can have a point
+  without a bar, or a bar without a point.
+- Each line is sorted by its own plotted values, so a test's point on a line is
+  not necessarily above its bar. The x-axis has a slot for each test of
+  whichever of the bars and the lines has the most tests. The bars and each
+  line with fewer tests leave the slots they lack empty at their 0% crossing:
+  after their tests whose plotted value is below 0 (-∞ included), before the
+  others (0 and +∞ included). Their largest changes, at either end, thus line
+  up with the others'. An empty slot draws nothing and has nothing to hover: a
+  line joins its points on either side of it. The lines are drawn over the
+  bars, in the order the shadows were pinned.
 - Each shadow has a color, a marker and a dash pattern of its own, given by its
   position among the shadows, so that dismissing a shadow changes those of the
   shadows after it. The colors differ from each other, from the status colors
@@ -729,8 +760,8 @@ be dismissed.
   than 200 are in view, as when zoomed out. A line with a single point keeps its
   marker. A point without a marker can still be hovered.
 - Hovering a point of a line shows the test name, a line naming its shadow as
-  its chip does, without its test count, and the exact ratio, the values of
-  both sides and Delta %, as a main bar does (see CP3). A shadow has no status,
+  its chip does, without its test count, and the Ratio, the values of both
+  sides and Delta %, as a main bar does (see CP3). A shadow has no status,
   and a point of a line has no details, so neither the status nor the line
   about clicking is shown.
   Table-to-chart hover highlighting targets the main bars only, and hovering a

@@ -29,11 +29,12 @@ interface PlotAxis {
 /**
  * Where point `index` of a trace of the chart in `scope` -- the `trace`th, or the one named
  * `trace` -- is drawn, relative to the plot rather than to the page, so that acting there through
- * the plot's locator finds the point wherever the plot is, as content above it loads.
+ * the plot's locator finds the point wherever the plot is, as content above it loads. Or at `share`
+ * of its value, such as half way up a bar from 0.
  */
-export function pointOf(scope: Page | Locator, trace: number | string, index: number) {
+export function pointOf(scope: Page | Locator, trace: number | string, index: number, share = 1) {
   return plotOf(scope).evaluate(
-    (element, [trace, index]) => {
+    (element, [trace, index, share]) => {
       const { _fullLayout: layout, _fullData: drawn } = element as PlotDiv
       const data = typeof trace === 'number' ? drawn[trace] : drawn.find((d) => d.name === trace)
       if (data === undefined) throw new Error(`No trace ${trace}`)
@@ -41,10 +42,10 @@ export function pointOf(scope: Page | Locator, trace: number | string, index: nu
       const yaxis = layout[`yaxis${data.yaxis.slice(1)}`] ?? layout.yaxis
       return {
         x: layout.xaxis._offset + layout.xaxis.d2p(data.x[index]),
-        y: yaxis._offset + yaxis.d2p(data.y[index]),
+        y: yaxis._offset + yaxis.d2p(data.y[index] * share),
       }
     },
-    [trace, index] as const,
+    [trace, index, share] as const,
   )
 }
 

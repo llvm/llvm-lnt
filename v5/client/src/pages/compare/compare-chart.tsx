@@ -9,10 +9,12 @@ import {
   BAR_GAP,
   barTrace,
   chartBars,
-  chartExtent,
+  chartScale,
+  chartTicks,
   compareLayout,
+  finiteRange,
+  heightOf,
   positionsOf,
-  ratioTicks,
   shadowTrace,
   type Bar,
 } from './chart'
@@ -23,7 +25,9 @@ import styles from './compare.module.css'
 interface Props {
   /** The compared rows (CP2), which the chart plots those of that it can, in any order. */
   rows: ComparisonRow[]
-  /** The shadows' lines, each a shadow's points, sorted by their ratios (CP8). */
+  /** Whether the comparison is exact, so that a zero baseline has a status (CP2). */
+  exact: boolean
+  /** The shadows' lines, each a shadow's points, sorted by the values they plot (CP8). */
   shadows: readonly ShadowLine[]
   /** What the comparison is: a change resets the zoom (CP3 "Zoom"). */
   revision: string
@@ -43,17 +47,24 @@ function zoomOf(event: PlotRelayoutEvent): [number, number] | null | undefined {
   return typeof low === 'number' && typeof high === 'number' ? [low, high] : undefined
 }
 
+/** The height, in pixels, of the outline of a bar too short to outline otherwise. */
+const MIN_OUTLINE = 2
+
 /**
- * The outline of `bar`, drawn at position `at` of the x-axis, over the plot (CP5): drawn apart from
- * the chart, so that outlining another bar, as the pointer moves down the table, does not draw the
- * chart again.
+ * The outline of a bar reaching `height`, drawn at position `at` of the x-axis, over the plot
+ * (CP5): drawn apart from the chart, so that outlining another bar, as the pointer moves down the
+ * table, does not draw the chart again. A bar of height 0, or nearly, is outlined as a flat box
+ * around 0, which a box of its own height would not show.
  */
-function Outline({ geometry, bar, at }: { geometry: PlotGeometry; bar: Bar; at: number }) {
+function Outline({ geometry, height, at }: { geometry: PlotGeometry; height: number; at: number }) {
   const { area } = geometry
   const half = (1 - BAR_GAP) / 2
   const left = geometry.x(at - half) - area.left
   const right = geometry.x(at + half) - area.left
-  const [top, bottom] = [geometry.y(bar.y), geometry.y(0)].sort((a, b) => a - b)
+  const [end, base] = [geometry.y(height), geometry.y(0)]
+  const grow = Math.max(0, MIN_OUTLINE - Math.abs(base - end)) / 2
+  const top = Math.min(end, base) - grow
+  const bottom = Math.max(end, base) + grow
   return (
     <svg
       className={styles.overlay}
@@ -74,21 +85,23 @@ function Outline({ geometry, bar, at }: { geometry: PlotGeometry; bar: Bar; at: 
 }
 
 /**
- * The comparison's chart (CP3): a bar per compared test, by ratio, on a log2 axis labelled with the
- * percentage changes, and the lines of the shadows pinned (CP8).
+ * The comparison's chart (CP3): a bar per compared test, by the value it plots, on a log2 axis
+ * labelled with the percentage changes, those off-scale beyond it, and the lines of the shadows
+ * pinned (CP8).
  * Its ticks follow a zoom of the y-axis.
  * Hovering a bar highlights its test's row, and hovering a row outlines its bar (CP5). Clicking a
  * bar shows its test's details (CP3).
  */
 export function CompareChart({
   rows,
+  exact,
   shadows,
   revision,
   emphasis,
   hovered,
   details,
 }: Props) {
-  const bars = useMemo(() => chartBars(rows), [rows])
+  const bars = useMemo(() => chartBars(rows, exact), [rows, exact])
 
   // How many slots the x-axis has: as many as the bars or the longest line has tests, those with
   // fewer leaving some empty (CP8).
@@ -98,18 +111,27 @@ export function CompareChart({
   // Where the plot draws, and whether the shadows' points have markers, while few enough slots are
   // in view (CP8).
   const { geometry, markers, onDraw } = useMarkers(slots, revision)
+  // The y-axis's finite range, and where the off-scale points, the bars' and shadows', are drawn.
+  const scale = useMemo(
+    () =>
+      chartScale(
+        bars,
+        shadows.map((line) => line.points ?? []),
+      ),
+    [bars, shadows],
+  )
 
   // The traces, and the bars the first draws: Plotly reports an event with the trace it drew, which
   // may be one drawn before the latest render, while it is drawing again.
-  const trace = useMemo(() => barTrace(bars, positions), [bars, positions])
+  const trace = useMemo(() => barTrace(bars, positions, scale), [bars, positions, scale])
   const lines = useMemo(
     () =>
       shadows.flatMap(({ points, label }, i) =>
         points?.length
-          ? [shadowTrace(points, positionsOf(points, slots), i, `Shadow: ${label}`, markers)]
+          ? [shadowTrace(points, positionsOf(points, slots), scale, i, `Shadow: ${label}`, markers)]
           : [],
       ),
-    [shadows, slots, markers],
+    [shadows, slots, scale, markers],
   )
   const drawn = useMemo(
     () => ({ data: [trace, ...lines], barsOf: new WeakMap<object, Bar[]>([[trace, bars]]) }),
@@ -123,19 +145,12 @@ export function CompareChart({
     setZoomedOn(revision)
     setZoom(null)
   }
-  const extent = useMemo(
-    () =>
-      chartExtent(
-        bars,
-        shadows.map((line) => line.points ?? []),
-      ),
-    [bars, shadows],
-  )
-  const [low, high] = (zoomedOn === revision ? zoom : null) ?? extent
+  // The ticks are computed over the finite scale when not zoomed: none are drawn beyond it.
+  const [low, high] = (zoomedOn === revision ? zoom : null) ?? finiteRange(scale)
   const empty = bars.length === 0 && lines.length === 0
   const layout = useMemo(
-    () => compareLayout({ ticks: ratioTicks(low, high), revision, empty, slots }),
-    [low, high, revision, empty, slots],
+    () => compareLayout({ ticks: chartTicks(low, high, scale), scale, revision, empty, slots }),
+    [low, high, scale, revision, empty, slots],
   )
 
   const indexOf = useMemo(() => new Map(bars.map((bar, i) => [bar.test, i])), [bars])
@@ -218,7 +233,11 @@ export function CompareChart({
         onDraw={onDraw}
       />
       {geometry !== null && emphasized !== undefined && (
-        <Outline geometry={geometry} bar={bars[emphasized]} at={positions[emphasized]} />
+        <Outline
+          geometry={geometry}
+          height={heightOf(bars[emphasized].y, scale)}
+          at={positions[emphasized]}
+        />
       )}
       {opened}
     </div>

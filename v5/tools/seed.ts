@@ -81,12 +81,15 @@ export const CODE_SIZE_MACHINE = 'linux-x86_64-clang'
 
 /**
  * Each test's code size at each commit of `CODE_SIZE`, null where the commit did not measure it:
- * the cases an exact comparison of the first two commits has to handle (CP2 "Exact comparison").
+ * the cases an exact comparison of the first two commits has to handle (CP2 "Exact comparison"),
+ * and those the chart draws off-scale (CP3). Pinned as a shadow over that comparison, the third
+ * commit has off-scale points too, one of them where the first two compare to a finite bar (CP8).
  */
 const CODE_SIZES: Record<string, (number | null)[]> = {
   'std::vector<int>::push_back': [1200, 1200, 1200],
   'std::sort<int*>': [4096, 3900, 3952],
-  'std::string::find': [800, 880, 880],
+  // Inlined everywhere at the third commit.
+  'std::string::find': [800, 880, 0],
   // A change far below any margin, which an exact comparison still sees.
   'std::regex_match': [20000, 20010, 20010],
   // Optimized away, then back from nothing: both from or to a zero.
@@ -103,6 +106,7 @@ export const CODE_SIZE_COMMITS = ['r600000', 'r600100', 'r600200']
 /**
  * The runs of `CODE_SIZE`: one per commit, a day apart, which measures each test's code size, and
  * the time it takes to compile, which is not deterministic, and so needs more runs to be classified.
+ * A test without code takes no time to compile, so that the compile times go to and from 0 too.
  */
 function codeSizeRuns(): Submission[] {
   return CODE_SIZE_COMMITS.map((commit, i) => ({
@@ -113,7 +117,7 @@ function codeSizeRuns(): Submission[] {
     tests: Object.entries(CODE_SIZES).flatMap(([name, sizes]) => {
       const size = sizes[i]
       if (size === null) return []
-      const compileTime = 0.5 + size / 10000 + 0.01 * i
+      const compileTime = size === 0 ? 0 : 0.5 + size / 10000 + 0.01 * i
       return [{ name, samples: [{ code_size: size, compile_time: compileTime }] }]
     }),
   }))
