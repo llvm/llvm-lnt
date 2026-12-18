@@ -28,7 +28,7 @@ import {
   type ComparisonRow,
 } from './comparison'
 import { hasFailed, sidesRuns } from './loading'
-import { comparedExactly, offeredMetrics } from './metrics'
+import { offeredMetrics } from './metrics'
 import { runsParam, selectedRuns } from './run-selection'
 import type { Settings } from './settings'
 import { formatShadow, MAX_SHADOWS, shadowOf, uniqueShadows, type ShadowSpec } from './shadow-specs'
@@ -229,19 +229,15 @@ export function useShadowLines(
       ),
     [runSamples, name, sampleAgg, runAgg],
   )
-  // Whether each shadow's comparison with side A is exact, as the main one's may be (CP8).
-  const exact = useSameElements(
-    shadows.map(({ schema }) => comparedExactly(name, schemaA, schema)),
-  )
   const bars = useMemo(
     () =>
-      values.map((ofShadow, i) =>
+      values.map((ofShadow) =>
         // Without statistics or statuses, which a shadow does not have (CP8).
         tests && valuesA && ofShadow
-          ? chartBars(tests.map(({ test }) => valueRow(test, valuesA, ofShadow)), exact[i])
+          ? chartBars(tests.map(({ test }) => valueRow(test, valuesA, ofShadow)))
           : undefined,
       ),
-    [values, tests, valuesA, exact],
+    [values, tests, valuesA],
   )
   // The same for as long as the labels are, so that the chart is not drawn again whenever a run's
   // samples change state.

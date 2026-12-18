@@ -13,6 +13,7 @@ import {
   CLASSIFIED,
   COMPARED,
   EXACT,
+  WITH_ZERO,
   INDEPENDENT,
   comparison,
   listedTests,
@@ -31,6 +32,10 @@ const summary = () =>
   within(screen.getByRole('list', { name: 'Summary' }))
     .getAllByRole('listitem')
     .map((item) => item.textContent)
+
+/** Each status in `rows`, the comparison's, by test, the geomean's included. */
+const statusesOf = (rows: string[]) =>
+  Object.fromEntries(rows.map((row) => [row.split(' | ')[0], row.split(' | ').at(-1)]))
 
 /** The tooltip of `test`'s status. */
 const statusTitle = (test: string) =>
@@ -99,9 +104,42 @@ describe('the classification (CP1, CP2)', () => {
     expect(statusTitle('one')).toBe(
       'Only 1 run on side A: a CI needs at least 2 runs on each side',
     )
-    expect(statusTitle('neg')).toBe("A run's value is 0 or negative: the change has no CI")
+    // From its runs' values themselves, one of which is negative, around side A's mean of 0.5.
+    expect(statusTitle('neg')).toBe(
+      '90% CI of the difference is [-8.971, +9.971]: may or may not exceed the 5% margin',
+    )
     // Neither the geomean's nor an N/A one says anything.
     expect(screen.getAllByText(/^(Regressed|N\/A)$/, { selector: '[title]' })).toHaveLength(1)
+  })
+
+  it('classifies a test with runs of 0 from the interval of its difference', async () => {
+    mockWorld(WITH_ZERO)
+    renderPage(`${COMPARED}&run_agg=min&margin=500`)
+
+    expect(statusesOf((await comparison()).slice(1))).toEqual({
+      appeared: 'Regressed',
+      gone: 'Improved',
+      zero: 'Unchanged',
+      spike: 'Inconclusive',
+      stray: 'Regressed',
+    })
+    // With 1 degree of freedom, t at 90% is 6.3138.
+    expect(statusTitle('appeared')).toBe(
+      '90% CI of the difference is [+4.469, +5.731]: a change from 0 exceeds any margin',
+    )
+    // Against the margin from side A's mean, 3.05: down to ÷6, -83.33%, which -100% is beyond.
+    expect(statusTitle('gone')).toBe(
+      '90% CI of the difference is [-3.366, -2.734]: over the 500% margin',
+    )
+    expect(statusTitle('zero')).toBe('90% CI of the difference is [0, 0]: no change')
+    // 0 to 0 as shown, but not every run of side B is 0.
+    expect(statusTitle('spike')).toBe(
+      '90% CI of the difference is [-7.971, +10.97]: may or may not be a change',
+    )
+    // A value of 0, from a side whose runs are not all 0, against the margin from their mean, 2.
+    expect(statusTitle('stray')).toMatch(
+      /^90% CI of the difference is \[\+[\d.]+, \+[\d.]+\]: over the 500% margin$/,
+    )
   })
 
   it('classifies every test as inconclusive with a single run on a side', async () => {
@@ -193,6 +231,24 @@ describe('the replicates (CP2 "Replicates")', () => {
   /** INDEPENDENT with only run 3 selected on side B: a run on each side, both independent. */
   const ONE_EACH = `${COMPARED}&runs_b=${uuidOf('3')}`
 
+  it('takes the interval of the difference from the samples too, when a side has only zeros', async () => {
+    const samples = INDEPENDENT.samples!
+    mockWorld({
+      ...INDEPENDENT,
+      samples: {
+        ...samples,
+        '1': [...samples['1'], ['appeared', 0], ['appeared', 0], ['appeared', 0]],
+        '3': [...samples['3'], ['appeared', 5], ['appeared', 5.2], ['appeared', 4.8]],
+      },
+    })
+    renderPage(ONE_EACH)
+
+    expect(await statusShown('appeared')).toBe('Regressed')
+    expect(statusTitle('appeared')).toMatch(
+      /^90% CI of the difference is \[\+[\d.]+, \+[\d.]+\] from samples: a change from 0 exceeds any margin$/,
+    )
+  })
+
   it('classifies from the samples, with a run on each side, when every one declares them', async () => {
     mockWorld(INDEPENDENT)
     renderPage(ONE_EACH)
@@ -207,7 +263,9 @@ describe('the replicates (CP2 "Replicates")', () => {
     expect(statusTitle('one')).toBe(
       'Only 1 sample on side A: a CI needs at least 2 samples on each side',
     )
-    expect(statusTitle('neg')).toBe('A sample is 0 or negative: the change has no CI')
+    expect(statusTitle('neg')).toBe(
+      '90% CI of the difference is [-8.971, +9.971] from samples: may or may not exceed the 5% margin',
+    )
     await userEvent.setup().click(screen.getByRole('button', { name: 'Columns' }))
     expect(
       within(screen.getByRole('menu')).getByRole('group', {
@@ -313,7 +371,6 @@ describe('Hide unchanged and Hide inconclusive (CP1)', () => {
       'Inconclusive 3 (50%)',
       'Only in A 1',
       'Only in B 0',
-      'Zero baseline 0',
     ])
   })
 })
@@ -335,7 +392,6 @@ describe('the filters (CP1)', () => {
       'Inconclusive 1 (33.3%)',
       'Only in A 1',
       'Only in B 0',
-      'Zero baseline 0',
     ])
     expect(screen.getByRole('button', { name: /^Filters/ })).toHaveTextContent('Filters (1)')
   })
@@ -344,7 +400,8 @@ describe('the filters (CP1)', () => {
     mockWorld(CLASSIFIED)
     renderPage(`${COMPARED}&max_pvalue=1`)
 
-    expect(await listedTests()).toEqual(['up', 'wild', 'flat', 'down', 'only'])
+    // neg has the p-value of its difference.
+    expect(await listedTests()).toEqual(['neg', 'up', 'wild', 'flat', 'down', 'only'])
   })
 
   it('disable P-value at most while a side has fewer than 2 selected runs, keeping it', async () => {
@@ -589,10 +646,7 @@ describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
     renderPage(`${COMPARED}&margin=50`)
 
     const rows = await comparison()
-    const statuses = Object.fromEntries(
-      rows.map((row) => [row.split(' | ')[0], row.split(' | ').at(-1)]),
-    )
-    expect(statuses).toEqual({
+    expect(statusesOf(rows)).toEqual({
       // Over same, up and down: 4 × 101 × 99 is below 4 × 100 × 100.
       Geomean: 'Improved',
       same: 'Unchanged',
@@ -615,7 +669,6 @@ describe('a deterministic metric (CP1, CP2 "Exact comparison")', () => {
       'Inconclusive 0 (0%)',
       'Only in A 0',
       'Only in B 1',
-      'Zero baseline 0',
     ])
   })
 

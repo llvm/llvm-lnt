@@ -38,15 +38,14 @@ export function plottedValue(a: number, b: number): number | null {
 
 /**
  * The bars of `rows`, the compared rows, sorted by the value they plot, ascending, ties by test
- * name. A row is left out when only one side has a value, when its values have opposite signs, or
- * with a zero baseline unless the comparison is `exact`, without which it has no status (CP2
- * "Chart Y-axis").
+ * name. A row is left out when only one side has a value, or when its values have opposite signs
+ * (CP2 "Chart Y-axis").
  */
-export function chartBars<R extends Plottable>(rows: readonly R[], exact: boolean): Bar<R>[] {
+export function chartBars<R extends Plottable>(rows: readonly R[]): Bar<R>[] {
   const bars: Bar<R>[] = []
   for (const row of rows) {
     const { a, b, deltaPct } = row
-    if (a === null || b === null || deltaPct === null || (a === 0 && !exact)) continue
+    if (a === null || b === null || deltaPct === null) continue
     const y = plottedValue(a, b)
     if (y !== null) bars.push({ ...row, y, a, b, deltaPct })
   }

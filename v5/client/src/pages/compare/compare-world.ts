@@ -12,6 +12,7 @@ import {
   statisticsOf,
   type Change,
   type ComparisonRow,
+  type Difference,
   type Interval,
   type Status,
 } from './comparison'
@@ -286,6 +287,46 @@ export const CLASSIFIED: World = {
 }
 
 /**
+ * A comparison in which both sides of COMPARED have 2 runs, as in CLASSIFIED, of tests with runs of
+ * 0 (CP2 "Interval of the difference"): `appeared` regresses from 0, `gone` improves to 0, `zero`
+ * stays 0, `spike` is 0 on side A and once 3 on side B, and `stray` has a single run of 0, on side
+ * A, which is its value with the run aggregation `min`, and regresses.
+ */
+export const WITH_ZERO: World = {
+  runs: CLASSIFIED.runs,
+  samples: {
+    '1': [
+      ['appeared', 0],
+      ['gone', 3],
+      ['zero', 0],
+      ['spike', 0],
+      ['stray', 0],
+    ],
+    '2': [
+      ['appeared', 0],
+      ['gone', 3.1],
+      ['zero', 0],
+      ['spike', 0],
+      ['stray', 4],
+    ],
+    '3': [
+      ['appeared', 5],
+      ['gone', 0],
+      ['zero', 0],
+      ['spike', 0],
+      ['stray', 50],
+    ],
+    '5': [
+      ['appeared', 5.2],
+      ['gone', 0],
+      ['zero', 0],
+      ['spike', 3],
+      ['stray', 50.5],
+    ],
+  },
+}
+
+/**
  * A comparison in which side A has one run, 1, and side B two, 3 and 5, of which 1 and 3 declare
  * their samples independent (CP2 "Replicates"): with only 3 selected on side B, the replicates are
  * samples, `up` regresses, `down` improves, `flat` is unchanged, `one` has 1 sample on side A, and
@@ -378,6 +419,15 @@ export function logInterval(low: number, high: number, pValue = 0.5): Interval {
 /** A change whose 90% confidence interval of the ratio runs from `low` to `high`. */
 export function interval(low: number, high: number, pValue = 0.5): Interval {
   return logInterval(Math.log(low), Math.log(high), pValue)
+}
+
+/**
+ * A change whose 90% confidence interval of the difference from side A's mean, `baseline`, as a
+ * replicate of 0 or below gives, runs from `low` to `high`.
+ */
+export function difference(low: number, high: number, baseline = 0, pValue = 0.5): Difference {
+  const estimate = (low + high) / 2
+  return { kind: 'difference', confidence: 90, estimate, low, high, pValue, baseline }
 }
 
 /** A change with only one run on side A. */

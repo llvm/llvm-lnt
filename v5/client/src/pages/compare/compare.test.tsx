@@ -619,16 +619,16 @@ describe('the summary bar (CP4)', () => {
       'Inconclusive 1 (100%)',
       'Only in A 1',
       'Only in B 1',
-      'Zero baseline 0',
     ])
   })
 
-  it('counts a zero baseline as such, though its status is N/A', async () => {
+  it('counts a zero baseline by its status, which is not N/A', async () => {
     mockWorld({ samples: { '1': [['a', 0]], '2': [['a', 0]], '3': [['a', 5]] } })
     renderPage(COMPARED)
 
-    expect((await comparison())[1]).toBe('a | 0 | 5 | 5 | +∞% | N/A | N/A')
-    expect(screen.getByRole('list', { name: 'Summary' })).toHaveTextContent('Zero baseline 1')
+    // With only 1 run on side B.
+    expect((await comparison())[1]).toBe('a | 0 | 5 | 5 | +∞% | N/A | Inconclusive')
+    expect(screen.getByRole('list', { name: 'Summary' })).toHaveTextContent('Inconclusive 1 (100%)')
   })
 })
 

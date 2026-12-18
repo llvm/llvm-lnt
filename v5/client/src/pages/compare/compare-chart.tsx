@@ -25,8 +25,6 @@ import styles from './compare.module.css'
 interface Props {
   /** The compared rows (CP2), which the chart plots those of that it can, in any order. */
   rows: ComparisonRow[]
-  /** Whether the comparison is exact, so that a zero baseline has a status (CP2). */
-  exact: boolean
   /** The shadows' lines, each a shadow's points, sorted by the values they plot (CP8). */
   shadows: readonly ShadowLine[]
   /** What the comparison is: a change resets the zoom (CP3 "Zoom"). */
@@ -94,14 +92,13 @@ function Outline({ geometry, height, at }: { geometry: PlotGeometry; height: num
  */
 export function CompareChart({
   rows,
-  exact,
   shadows,
   revision,
   emphasis,
   hovered,
   details,
 }: Props) {
-  const bars = useMemo(() => chartBars(rows, exact), [rows, exact])
+  const bars = useMemo(() => chartBars(rows), [rows])
 
   // How many slots the x-axis has: as many as the bars or the longest line has tests, those with
   // fewer leaving some empty (CP8).

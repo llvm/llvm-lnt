@@ -24,7 +24,7 @@ import {
   type SampledRun,
   type Values,
 } from './comparison'
-import { interval, logInterval } from './compare-world'
+import { difference, interval, logInterval } from './compare-world'
 
 /** A test with no statistics to speak of, for the steps that do not read them. */
 function tested(test: string): ComparedTest {
@@ -232,12 +232,47 @@ describe('changeOf', () => {
     expect(back.low).toBeCloseTo(-forth.high, 12)
   })
 
-  it('needs 2 runs on each side, and positive values, which it checks first', () => {
+  it('needs 2 runs on each side, whatever their values', () => {
     expect(changeOf([1], [1, 2], 90)).toEqual({ kind: 'tooFew', sides: 'A' })
     expect(changeOf([1, 2], [3], 90)).toEqual({ kind: 'tooFew', sides: 'B' })
     expect(changeOf([1], [], 90)).toEqual({ kind: 'tooFew', sides: 'both' })
-    expect(changeOf([1, 0], [1], 90)).toEqual({ kind: 'nonPositive' })
-    expect(changeOf([1, 2], [-1], 90)).toEqual({ kind: 'nonPositive' })
+    expect(changeOf([1, 0], [1], 90)).toEqual({ kind: 'tooFew', sides: 'B' })
+    expect(changeOf([0], [-1, 2], 90)).toEqual({ kind: 'tooFew', sides: 'A' })
+  })
+
+  it('compares the replicates themselves, not their logs, when one is 0 or negative', () => {
+    // With 2 degrees of freedom, t at 90% is 2.919986, and p is 1 - t / sqrt(2 + t²).
+    const from = changeOf([0, 0, 0], [0.4, 0.5, 0.6], 90)
+    expect(from.kind).toBe('difference')
+    const half = 2.919986 * Math.sqrt(0.01 / 3)
+    expect(from).toMatchObject({ confidence: 90, estimate: expect.closeTo(0.5, 12) })
+    expect(from).toMatchObject({ low: expect.closeTo(0.5 - half, 6) })
+    expect(from).toMatchObject({ high: expect.closeTo(0.5 + half, 6) })
+    const t = 0.5 / Math.sqrt(0.01 / 3)
+    expect(from).toMatchObject({ pValue: expect.closeTo(1 - t / Math.sqrt(2 + t * t), 10) })
+    // Relative to the mean of side A's replicates, 0 here.
+    expect(from).toMatchObject({ baseline: 0 })
+    // To 0, with a single zero among other values, and with negative values.
+    expect(changeOf([1, 2, 3], [0, 0], 90)).toMatchObject({ kind: 'difference', estimate: -2 })
+    expect(changeOf([0, 4, 5], [5, 6], 90)).toMatchObject({ kind: 'difference', baseline: 3 })
+    expect(changeOf([-4, -2], [-1, -1], 90)).toMatchObject({
+      kind: 'difference',
+      estimate: 2,
+      baseline: -3,
+    })
+  })
+
+  it('makes the difference of two sides of zeros a point at 0, and one of constants a point', () => {
+    expect(changeOf([0, 0], [0, 0, 0], 99)).toEqual({
+      kind: 'difference',
+      confidence: 99,
+      estimate: 0,
+      low: 0,
+      high: 0,
+      pValue: 1,
+      baseline: 0,
+    })
+    expect(changeOf([0, 0], [2, 2], 90)).toMatchObject({ low: 2, high: 2, pValue: 0 })
   })
 
   it('has p below alpha exactly when the interval at 1 - alpha excludes no change', () => {
@@ -283,9 +318,44 @@ describe('statusOf', () => {
     expect(statusOf(logInterval(-0.2, -EDGE), 5, false)).toBe('inconclusive')
   })
 
+  it("classifies a difference against the margin's edges in the unit, from side A's mean", () => {
+    // From 100, a 5% margin's band is [-4.76, +5], where Delta % is -4.76% and +5%.
+    expect(statusOf(difference(5.01, 6, 100), 5, false)).toBe('regressed')
+    expect(statusOf(difference(5.01, 6, 100), 5, true)).toBe('improved')
+    expect(statusOf(difference(-6, -4.77, 100), 5, false)).toBe('improved')
+    expect(statusOf(difference(-4.76, 5, 100), 5, false)).toBe('unchanged')
+    expect(statusOf(difference(4, 6, 100), 5, false)).toBe('inconclusive')
+    expect(statusOf(difference(5, 6, 100), 5, false)).toBe('inconclusive')
+    // A negative mean gives the band of its absolute value: from -100 to -94 is +6%.
+    expect(statusOf(difference(5.5, 6.5, -100), 5, false)).toBe('regressed')
+  })
+
+  it('classifies a difference from 0 around 0 alone, which a change from 0 exceeds', () => {
+    expect(statusOf(difference(0.001, 0.002), 50, false)).toBe('regressed')
+    expect(statusOf(difference(0.001, 0.002), 50, true)).toBe('improved')
+    expect(statusOf(difference(-2, -1), 5, false)).toBe('improved')
+    expect(statusOf(difference(0, 0), 5, false)).toBe('unchanged')
+    expect(statusOf(difference(-1, 2), 5, false)).toBe('inconclusive')
+    expect(statusOf(difference(0, 2), 5, false)).toBe('inconclusive')
+  })
+
+  it('classifies the replicates with a zero or a negative value from their difference', () => {
+    /** The status of the change between `a` and `b`, at 90%, against a 5% margin. */
+    const statusFrom = (a: number[], b: number[], biggerIsBetter = false) =>
+      statusOf(changeOf(a, b, 90), 5, biggerIsBetter)
+    // A stray 0 among 29 runs of 5, against 30 of 5.2: about +4%, across the 5% margin's edge.
+    expect(statusFrom([0, ...Array<number>(29).fill(5)], Array<number>(30).fill(5.2))).toBe(
+      'inconclusive',
+    )
+    // Mostly 0, then about 100: far beyond the edge of a mean of 0.2.
+    expect(statusFrom([0, 0, 0, 0, 1], [100, 100.5, 99.5, 100, 100])).toBe('regressed')
+    // All negative, from about -4 to about -3: up, by Delta.
+    expect(statusFrom([-4, -4.1, -3.9], [-3, -3.1, -2.9])).toBe('regressed')
+    expect(statusFrom([-4, -4.1, -3.9], [-3, -3.1, -2.9], true)).toBe('improved')
+  })
+
   it('is inconclusive without an interval', () => {
     expect(statusOf({ kind: 'tooFew', sides: 'A' }, 5, false)).toBe('inconclusive')
-    expect(statusOf({ kind: 'nonPositive' }, 5, false)).toBe('inconclusive')
   })
 
   it('makes a significance test of a margin of 0, where only an exact equality is unchanged', () => {
@@ -414,13 +484,22 @@ describe('compareRows', () => {
   })
 
   it('makes Delta % infinite from a zero baseline, or 0 if both are 0, but no Ratio', () => {
-    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: Infinity, ratio: null, status: 'na' })
-    expect(row(0, -5)).toMatchObject({ delta: -5, deltaPct: -Infinity, ratio: null, status: 'na' })
-    expect(row(0, 0)).toMatchObject({ delta: 0, deltaPct: 0, ratio: null, status: 'na' })
+    expect(row(0, 5)).toMatchObject({ delta: 5, deltaPct: Infinity, ratio: null })
+    expect(row(0, -5)).toMatchObject({ delta: -5, deltaPct: -Infinity, ratio: null })
+    expect(row(0, 0)).toMatchObject({ delta: 0, deltaPct: 0, ratio: null })
+  })
+
+  it('classifies a test with a replicate of 0 from the interval of its difference', () => {
+    expect(row(0, 5, { change: difference(4, 6) }).status).toBe('regressed')
+    expect(row(5, 0, { change: difference(-6, -4) }).status).toBe('improved')
+    expect(row(0, 0, { change: difference(0, 0) }).status).toBe('unchanged')
+    expect(row(0, 5, { change: difference(-1, 6) }).status).toBe('inconclusive')
+    // A zero among side A's replicates, whose mean is 4.
+    expect(row(5, 10, { change: difference(4, 8, 4) }).status).toBe('regressed')
   })
 
   it('keeps the change of a test that cannot be compared, for its columns', () => {
-    expect(row(0, 1, { change: interval(1, 2) })).toMatchObject({
+    expect(row(null, 1, { change: interval(1, 2) })).toMatchObject({
       status: 'na',
       change: interval(1, 2),
     })
@@ -479,7 +558,9 @@ describe('passesFilters', () => {
     expect(passes({ pValue: 0.05 }, 1, 2, at(0.05))).toBe(true)
     expect(passes({ pValue: 0.05 }, 1, 2, at(0.06))).toBe(false)
     expect(passes({ pValue: 0.05 }, 1, 2, { change: ONE_RUN })).toBe(false)
-    expect(passes({ pValue: 0.05 }, 1, 2, { change: { kind: 'nonPositive' } })).toBe(false)
+    // That of the difference, from 0.
+    expect(passes({ pValue: 0.05 }, 0, 2, { change: difference(1, 3, 0, 0.01) })).toBe(true)
+    expect(passes({ pValue: 0.05 }, 0, 2, { change: difference(-1, 3, 0, 0.2) })).toBe(false)
   })
 
   it('passes a larger absolute value at least the threshold', () => {
@@ -504,7 +585,6 @@ describe('passesFilters', () => {
     const all = { deltaPct: 50, pValue: 0.01, abs: 1000 }
     expect(passes(all, null, 5)).toBe(true)
     expect(passes(all, 5, null)).toBe(true)
-    expect(passes(all, 0, 5)).toBe(true)
   })
 })
 
@@ -571,22 +651,22 @@ describe('summaryCounts', () => {
       valued(1, null),
       valued(null, 1),
       valued(null, 1),
-      valued(0, 1),
+      valued(0, 1, 'inconclusive'),
     ])
     expect(counts).toEqual({
       improved: 2,
       regressed: 1,
       unchanged: 1,
-      inconclusive: 1,
+      inconclusive: 2,
       onlyA: 1,
       onlyB: 2,
-      zeroBaseline: 1,
     })
   })
 
-  it('puts a zero baseline in its category only when both sides have a value', () => {
-    expect(categoryOf(valued(0, 1))).toBe('zeroBaseline')
+  it('puts a zero baseline in its status, which only a side without a value makes N/A', () => {
+    expect(categoryOf(valued(0, 1, 'regressed'))).toBe('regressed')
     expect(categoryOf(valued(0, null))).toBe('onlyA')
+    expect(() => categoryOf(valued(0, 1))).toThrow()
   })
 
   it('counts a zero baseline compared exactly by its status', () => {

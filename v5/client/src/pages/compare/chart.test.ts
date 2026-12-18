@@ -16,7 +16,7 @@ import {
   shadowLook,
   shadowTrace,
 } from './chart'
-import { comparedRow, interval } from './compare-world'
+import { comparedRow, difference, interval } from './compare-world'
 import { MAX_SHADOWS } from './shadow-specs'
 
 describe('plottedValue', () => {
@@ -43,31 +43,25 @@ describe('plottedValue', () => {
 
 describe('chartBars', () => {
   it('keeps the rows with a positive ratio, by ratio, ties by name', () => {
-    const bars = chartBars(
-      [
-        comparedRow('d', 1, 3),
-        comparedRow('b', 2, 1),
-        comparedRow('c', 1, 2),
-        comparedRow('a', 2, 4),
-        comparedRow('one-sided', 1, null),
-        comparedRow('opposite', -1, 1),
-      ],
-      false,
-    )
+    const bars = chartBars([
+      comparedRow('d', 1, 3),
+      comparedRow('b', 2, 1),
+      comparedRow('c', 1, 2),
+      comparedRow('a', 2, 4),
+      comparedRow('one-sided', 1, null),
+      comparedRow('opposite', -1, 1),
+    ])
     expect(bars.map((bar) => bar.test)).toEqual(['b', 'a', 'c', 'd'])
   })
 
   it('keeps the rows going to 0, first, whatever their status', () => {
-    const bars = chartBars(
-      [
-        comparedRow('up', 1, 2),
-        comparedRow('down', 2, 1),
-        comparedRow('to 0', 5, 0),
-        comparedRow('neg to 0', -5, 0),
-        comparedRow('same', 3, 3),
-      ],
-      false,
-    )
+    const bars = chartBars([
+      comparedRow('up', 1, 2),
+      comparedRow('down', 2, 1),
+      comparedRow('to 0', 5, 0),
+      comparedRow('neg to 0', -5, 0),
+      comparedRow('same', 3, 3),
+    ])
     expect(bars.map((bar) => [bar.test, bar.y])).toEqual([
       ['neg to 0', -Infinity],
       ['to 0', -Infinity],
@@ -78,15 +72,14 @@ describe('chartBars', () => {
     expect(bars.map((bar) => bar.ratio)).toEqual([-0, 0, 0.5, 1, 2])
   })
 
-  it('keeps those with a zero baseline, last, only in an exact comparison, giving a status', () => {
+  it('keeps those with a zero baseline, last, 0 to 0 at 0', () => {
     const rows = [
       comparedRow('up', 1, 2),
       comparedRow('from 0', 0, 5),
       comparedRow('both 0', 0, 0),
       comparedRow('from 0 to neg', 0, -5),
     ]
-    expect(chartBars(rows, false).map((bar) => bar.test)).toEqual(['up'])
-    const bars = chartBars(rows, true)
+    const bars = chartBars(rows)
     expect(bars.map((bar) => [bar.test, bar.y])).toEqual([
       ['both 0', 0],
       ['up', 1],
@@ -101,7 +94,7 @@ describe('chartBars', () => {
 describe('positionsOf', () => {
   /** The bars of tests at `ratios`, sorted by them. */
   const pointsAt = (...ratios: number[]) =>
-    chartBars(ratios.map((ratio, i) => comparedRow(`t${i}`, 1, ratio)), false)
+    chartBars(ratios.map((ratio, i) => comparedRow(`t${i}`, 1, ratio)))
 
   it('leaves the slots a series lacks empty at its 0% crossing', () => {
     expect(positionsOf(pointsAt(0.5, 0.9, 1.1, 2), 6)).toEqual([0, 1, 4, 5])
@@ -124,20 +117,17 @@ describe('positionsOf', () => {
   })
 
   it('counts a ratio of 0 below 1, and a zero baseline above, 0 to 0 as 1', () => {
-    const points = chartBars(
-      [
-        comparedRow('to 0', 5, 0),
-        comparedRow('both 0', 0, 0),
-        comparedRow('from 0', 0, 5),
-      ],
-      true,
-    )
+    const points = chartBars([
+      comparedRow('to 0', 5, 0),
+      comparedRow('both 0', 0, 0),
+      comparedRow('from 0', 0, 5),
+    ])
     expect(positionsOf(points, 5)).toEqual([0, 3, 4])
   })
 
   it('goes by the ratio, even where Delta % has another sign, with a negative baseline', () => {
     // -1 to -2: Delta % is -100%, but the ratio, 2, is above 1.
-    const points = chartBars([comparedRow('neg', -1, -2), comparedRow('down', 2, 1)], false)
+    const points = chartBars([comparedRow('neg', -1, -2), comparedRow('down', 2, 1)])
     expect(points.map((point) => point.deltaPct)).toEqual([-50, -100])
     expect(positionsOf(points, 4)).toEqual([0, 3])
   })
@@ -183,9 +173,9 @@ describe('ratioTicks', () => {
   })
 })
 
-/** The bars of tests whose sides' values are each of `values`, in an exact comparison. */
+/** The bars of tests whose sides' values are each of `values`. */
 const barsAt = (...values: [number, number][]) =>
-  chartBars(values.map(([a, b], i) => comparedRow(`t${i}`, a, b)), true)
+  chartBars(values.map(([a, b], i) => comparedRow(`t${i}`, a, b)))
 
 describe('chartScale', () => {
   it('spans the bars from 0', () => {
@@ -264,15 +254,12 @@ describe('chartTicks', () => {
 })
 
 describe('barTrace', () => {
-  const bars = chartBars(
-    [
-      comparedRow('<b>', 2, 1, 'improved', interval(0.4, 0.6)),
-      comparedRow('slow', 1, 2, 'regressed', interval(1.8, 2.2)),
-      comparedRow('same', 1, 1.001),
-      comparedRow('flat', 1, 1.0001, 'unchanged', interval(0.99, 1.02, 1)),
-    ],
-    false,
-  )
+  const bars = chartBars([
+    comparedRow('<b>', 2, 1, 'improved', interval(0.4, 0.6)),
+    comparedRow('slow', 1, 2, 'regressed', interval(1.8, 2.2)),
+    comparedRow('same', 1, 1.001),
+    comparedRow('flat', 1, 1.0001, 'unchanged', interval(0.99, 1.02, 1)),
+  ])
   const scale = chartScale(bars)
 
   it('draws a bar per test at its log2 ratio, coloured by status', () => {
@@ -324,22 +311,26 @@ describe('barTrace', () => {
     )
   })
 
+  it('gives the interval of the difference of a bar from 0, in the unit of the metric (CP3)', () => {
+    const bars = chartBars([comparedRow('new', 0, 2, 'regressed', difference(1.95e-9, 2.05e-9))])
+    expect(hoverText(barTrace(bars, [0], chartScale(bars)), 0)).toMatch(
+      /<br>Status: Regressed, 90% CI of the difference is \[\+1\.95e-9, \+2\.05e-9\]<br>/,
+    )
+  })
+
   it("says that a deterministic metric's bar was compared exactly (CP3)", () => {
-    const exact = chartBars([comparedRow('size', 100, 101, 'regressed', { kind: 'exact' })], false)
+    const exact = chartBars([comparedRow('size', 100, 101, 'regressed', { kind: 'exact' })])
     expect(hoverText(barTrace(exact, [0], chartScale(exact)), 0)).toMatch(
       /<br>Status: Regressed, compared exactly<br><i>Click for details<\/i>/,
     )
   })
 
   it('draws the off-scale bars at their height, hatched, in their status colour (CP3)', () => {
-    const offScale = chartBars(
-      [
-        comparedRow('gone', 64, 0, 'improved', { kind: 'exact' }),
-        comparedRow('down', 2, 1, 'improved', { kind: 'exact' }),
-        comparedRow('new', 0, 32, 'regressed', { kind: 'exact' }),
-      ],
-      true,
-    )
+    const offScale = chartBars([
+      comparedRow('gone', 64, 0, 'improved', { kind: 'exact' }),
+      comparedRow('down', 2, 1, 'improved', { kind: 'exact' }),
+      comparedRow('new', 0, 32, 'regressed', { kind: 'exact' }),
+    ])
     const scale = chartScale(offScale)
     const trace = barTrace(offScale, [0, 1, 2], scale)
     expect(trace.y).toEqual([-scale.offScale, -1, scale.offScale])
@@ -349,14 +340,11 @@ describe('barTrace', () => {
   })
 
   it('gives an off-scale bar its Ratio and Delta % as the table does', () => {
-    const offScale = chartBars(
-      [
-        comparedRow('gone', 5, 0),
-        comparedRow('new', 0, 5, 'regressed', { kind: 'exact' }),
-        comparedRow('neg', -5, 0),
-      ],
-      true,
-    )
+    const offScale = chartBars([
+      comparedRow('gone', 5, 0),
+      comparedRow('new', 0, 5, 'regressed', { kind: 'exact' }),
+      comparedRow('neg', -5, 0),
+    ])
     const trace = barTrace(offScale, [0, 1, 2], chartScale(offScale))
     expect(hoverText(trace, 0)).toMatch(/^<b>gone<\/b><br>Ratio: 0\.0000<br>A: 5<br>B: 0<br>/)
     expect(hoverText(trace, 0)).toMatch(/<br>Delta %: -100\.00%<br>Status: Inconclusive, /)
@@ -370,7 +358,7 @@ describe('barTrace', () => {
 })
 
 describe('shadowTrace', () => {
-  const points = chartBars([comparedRow('a', 1, 2), comparedRow('b', 2, 1)], false)
+  const points = chartBars([comparedRow('a', 1, 2), comparedRow('b', 2, 1)])
   const scale = chartScale(points)
 
   it('draws a line through the points, with the tooltip of a bar naming the shadow', () => {
@@ -409,21 +397,18 @@ describe('shadowTrace', () => {
       comparedRow('u', 1, 1, 'unchanged', interval(0.99, 1.01)),
       comparedRow('n', 1, 1),
     ]
-    const trace = barTrace(chartBars(everyStatus, false), [0, 1, 2, 3], scale)
+    const trace = barTrace(chartBars(everyStatus), [0, 1, 2, 3], scale)
     const statuses = (trace.marker as { color: string[] }).color
     expect(looks.some((look) => statuses.includes(look.color))).toBe(false)
   })
 
   it("draws its off-scale points at the bars' height, with its markers, unhatched", () => {
-    const offScale = chartBars(
-      [
-        comparedRow('gone', 5, 0),
-        comparedRow('up', 1, 2),
-        comparedRow('new', 0, 1),
-      ],
-      true,
-    )
-    const bars = chartBars([comparedRow('up', 1, 4)], true)
+    const offScale = chartBars([
+      comparedRow('gone', 5, 0),
+      comparedRow('up', 1, 2),
+      comparedRow('new', 0, 1),
+    ])
+    const bars = chartBars([comparedRow('up', 1, 4)])
     const shared = chartScale(bars, [offScale])
     const trace = shadowTrace(offScale, [0, 1, 2], shared, 0, '', true)
     expect(trace.y).toEqual([-shared.offScale, 1, shared.offScale])

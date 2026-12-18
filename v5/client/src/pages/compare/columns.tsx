@@ -9,12 +9,14 @@ import type { CellLook } from '../../components/data-table'
 import { sortRows, type SortDirection, type SortKey } from '../../components/table-sort'
 import { formatNumber, NA, plural } from '../../format'
 import {
+  hasInterval,
   LABELS,
   MIN_REPLICATES,
   pValueOf,
   STATUSES,
   type Change,
   type ComparisonRow,
+  type Difference,
   type Interval,
   type NoInterval,
   type ReplicateKind,
@@ -69,26 +71,31 @@ export function formatDeltaPct(value: number | null): string {
 /** The percentage change of a logarithm of a ratio. */
 const percentOf = (log: number) => Math.expm1(log) * 100
 
-/** A confidence interval's bounds, in brackets, each a percentage change as Delta % is shown. */
+/**
+ * A confidence interval's bounds, in brackets, each a percentage change as Delta % is shown:
+ * `[-16.03%, +197.40%]`, as the CI column shows it (CP2 "Optional columns").
+ */
 function formatBounds({ low, high }: Interval): string {
   return `[${formatDeltaPct(percentOf(low))}, ${formatDeltaPct(percentOf(high))}]`
 }
 
-/**
- * A confidence interval, as its estimate and its bounds in brackets, each a percentage change as
- * Delta % is shown: `+58.12% [-16.03%, +197.40%]` (CP2 "Optional columns").
- */
-export function formatInterval(interval: Interval): string {
-  return `${formatDeltaPct(percentOf(interval.estimate))} ${formatBounds(interval)}`
+/** A difference, as AR6 shows a measured value, with its sign: `+1.95e-9`, `-0.5`, `0`. */
+function formatSigned(value: number): string {
+  return value > 0 ? `+${formatNumber(value)}` : formatNumber(value)
 }
 
 /**
  * A confidence interval, as its confidence level and its bounds, and what it comes from when the
- * `replicates` are samples: `90% CI is [-1.00%, +2.00%] from samples`.
+ * `replicates` are samples: `90% CI is [-1.00%, +2.00%] from samples`, or for the interval of a
+ * difference, in the metric's unit, `90% CI of the difference is [+0.48, +0.52]`.
  */
-function intervalIs(interval: Interval, replicates: ReplicateKind): string {
+function intervalIs(interval: Interval | Difference, replicates: ReplicateKind): string {
   const from = replicates === 'samples' ? ' from samples' : ''
-  return `${interval.confidence}% CI is ${formatBounds(interval)}${from}`
+  if (interval.kind === 'interval') {
+    return `${interval.confidence}% CI is ${formatBounds(interval)}${from}`
+  }
+  const bounds = `[${formatSigned(interval.low)}, ${formatSigned(interval.high)}]`
+  return `${interval.confidence}% CI of the difference is ${bounds}${from}`
 }
 
 /** What a replicate is called, given what the `replicates` are. */
@@ -96,9 +103,6 @@ const replicateNoun = (replicates: ReplicateKind) => (replicates === 'samples' ?
 
 /** Why a change has no confidence interval, in a few words: `only 1 run on side A`. */
 function noIntervalReason(change: NoInterval, replicates: ReplicateKind): string {
-  if (change.kind === 'nonPositive') {
-    return replicates === 'samples' ? 'a sample is 0 or negative' : "a run's value is 0 or negative"
-  }
   const sides = change.sides === 'both' ? 'each side' : `side ${change.sides}`
   return `only 1 ${replicateNoun(replicates)} on ${sides}`
 }
@@ -108,7 +112,7 @@ function noIntervalReason(change: NoInterval, replicates: ReplicateKind): string
  * it has none, or that it was compared exactly.
  */
 export function changeSummary(change: Change, replicates: ReplicateKind): string {
-  if (change.kind === 'interval') return intervalIs(change, replicates)
+  if (hasInterval(change)) return intervalIs(change, replicates)
   if (change.kind === 'exact') return 'compared exactly'
   return noIntervalReason(change, replicates)
 }
@@ -174,11 +178,18 @@ const AGAINST_MARGIN: Partial<Record<Status, string>> = {
   inconclusive: 'may or may not exceed',
 }
 
-/** Why a change has no confidence interval, as a sentence, given what the `replicates` are. */
-function noInterval(change: NoInterval, replicates: ReplicateKind): string {
-  if (change.kind === 'nonPositive') return 'the change has no CI'
-  const replicate = replicateNoun(replicates)
-  return needing(`a CI needs at least ${plural(MIN_REPLICATES, replicate)} on each side`, replicates)
+/** A change from 0, which exceeds any margin (CP2 "Status classification"). */
+const BEYOND_ANY_MARGIN = 'a change from 0 exceeds any margin'
+
+/**
+ * What the interval of a difference from a baseline of 0 says, by the status it gives: its margin's
+ * band is 0 alone.
+ */
+const SAID_FROM_ZERO: Partial<Record<Status, string>> = {
+  improved: BEYOND_ANY_MARGIN,
+  regressed: BEYOND_ANY_MARGIN,
+  unchanged: 'no change',
+  inconclusive: 'may or may not be a change',
 }
 
 /**
@@ -194,11 +205,17 @@ export function describeStatus(
 ): string | undefined {
   if (status === 'na') return undefined
   if (change.kind === 'exact') return 'Compared exactly: the metric is deterministic'
-  if (change.kind === 'interval') {
-    return `${intervalIs(change, replicates)}: ${AGAINST_MARGIN[status]} the ${margin}% margin`
+  if (hasInterval(change)) {
+    const says =
+      change.kind === 'difference' && change.baseline === 0
+        ? SAID_FROM_ZERO[status]
+        : `${AGAINST_MARGIN[status]} the ${margin}% margin`
+    return `${intervalIs(change, replicates)}: ${says}`
   }
   const reason = noIntervalReason(change, replicates)
-  return `${reason[0].toUpperCase()}${reason.slice(1)}: ${noInterval(change, replicates)}`
+  const replicate = replicateNoun(replicates)
+  const needs = `a CI needs at least ${plural(MIN_REPLICATES, replicate)} on each side`
+  return `${reason[0].toUpperCase()}${reason.slice(1)}: ${needing(needs, replicates)}`
 }
 
 /**
@@ -303,7 +320,10 @@ function statisticColumn(
   }
 }
 
-/** A test's confidence interval, or null where it has none, as on the geomean row. */
+/**
+ * A test's interval of the ratio, or null: on the geomean row, without an interval, or with that of
+ * the difference, which is not a percentage change (CP2).
+ */
 function shownInterval(row: Row): Interval | null {
   return row.test === null || row.change.kind !== 'interval' ? null : row.change
 }
@@ -323,8 +343,12 @@ function intervalColumn(confidence: number): CompareColumn {
     looks: ['numeric', 'nowrap'],
     cell: (row) => {
       if (row.test === null) return null
+      // The interval of a difference is no percentage change: on hover only.
+      if (row.change.kind === 'difference') {
+        return <span title={intervalIs(row.change, row.replicates)}>{NA}</span>
+      }
       const interval = shownInterval(row)
-      return interval === null ? NA : formatInterval(interval)
+      return interval === null ? NA : formatBounds(interval)
     },
     sortKey: (row) => shownInterval(row)?.estimate ?? null,
     csv: [

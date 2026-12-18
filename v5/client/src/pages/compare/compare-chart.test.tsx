@@ -62,7 +62,7 @@ describe('the chart (CP3)', () => {
     expect(barsOf()).toEqual([Math.log2(0.5), Math.log2(151 / 101)])
   })
 
-  it('plots a test going to 0 off-scale, but not a zero baseline, whose status is N/A', async () => {
+  it('plots a test going to 0 off-scale, and one from 0, whose status is not N/A', async () => {
     // z drops to 0, and a has a zero baseline.
     mockWorld({
       samples: {
@@ -83,16 +83,17 @@ describe('the chart (CP3)', () => {
     renderPage(COMPARED)
     await comparison()
 
-    const [down, ...others] = barsOf()
+    const [down, up, ...others] = barsOf()
     expect(down).toBeLessThan(0)
+    expect(up).toBe(-down)
     expect(others).toEqual([])
     const { annotations, yaxis } = chart().layout
-    expect(annotations?.map((annotation) => annotation.text)).toEqual(['to 0'])
+    expect(annotations?.map((annotation) => annotation.text)).toEqual(['from 0', 'to 0'])
     // Nothing has a finite height but 0.
     expect(yaxis?.ticktext).toEqual(['0%'])
   })
 
-  it('plots a zero baseline in an exact comparison, which gives it a status', async () => {
+  it('plots every test of an exact comparison, from and to 0 off-scale, 0 to 0 at 0', async () => {
     mockWorld(EXACT)
     renderPage(COMPARED)
     await comparison()
@@ -673,7 +674,7 @@ describe("the markers of the shadows' points (CP8)", () => {
   const ZOOMED: PlotGeometry = { ...FULL, x: (value) => 100 * (value - 10) }
 
   /** One test more than are marked in view (MARKED_POSITIONS). */
-  const LONG = chartBars(rowsOf(201), false)
+  const LONG = chartBars(rowsOf(201))
   /** A line of LONG, and one of a single point, which keeps its marker. */
   const SHADOWS: ShadowLine[] = [
     { label: 'long', points: LONG },
@@ -683,7 +684,6 @@ describe("the markers of the shadows' points (CP8)", () => {
   /** Render the chart of `rows` and SHADOWS, returning how to render it again with other rows. */
   function renderChart(rows: ComparisonRow[], revision = 'r') {
     const props = {
-      exact: false,
       shadows: SHADOWS,
       emphasis: new ValueStore<string | null>(null),
       hovered: new ValueStore<string | null>(null),
@@ -761,8 +761,8 @@ describe('the slots of the x-axis (CP8)', () => {
     comparedRow('up2', 1, 2),
   ]
   /** A line of the bars' tests and two more, and one of two tests, on either side of 0%. */
-  const LONG = chartBars([...ROWS, comparedRow('down3', 8, 1), comparedRow('up3', 1, 8)], false)
-  const SHORT = chartBars([comparedRow('down1', 2, 1), comparedRow('up1', 1, 2)], false)
+  const LONG = chartBars([...ROWS, comparedRow('down3', 8, 1), comparedRow('up3', 1, 8)])
+  const SHORT = chartBars([comparedRow('down1', 2, 1), comparedRow('up1', 1, 2)])
 
   /** Where the plot draws: a slot of 100 pixels, the plot's middle at 300. */
   const GEOMETRY: PlotGeometry = {
@@ -777,10 +777,10 @@ describe('the slots of the x-axis (CP8)', () => {
     const emphasis = new ValueStore<string | null>(null)
     const hovered = new ValueStore<string | null>(null)
     const props = { rows: ROWS, revision: 'r', emphasis, hovered, details: () => 'details' }
-    const { rerender } = render(<CompareChart {...props} exact={false} shadows={shadows} />)
+    const { rerender } = render(<CompareChart {...props} shadows={shadows} />)
     act(() => chart().onDraw?.(GEOMETRY))
     const update = (next: ShadowLine[]) =>
-      rerender(<CompareChart {...props} exact={false} shadows={next} />)
+      rerender(<CompareChart {...props} shadows={next} />)
     return { emphasis, hovered, update }
   }
 
@@ -838,10 +838,7 @@ describe('the slots of the x-axis (CP8)', () => {
 })
 
 describe('the off-scale bars (CP3)', () => {
-  /**
-   * A test gone to 0, one halved, one unchanged, and one from 0, in that order on the chart, in an
-   * exact comparison, without which the last would not be drawn.
-   */
+  /** A test gone to 0, one halved, one unchanged, and one from 0, in that order on the chart. */
   const ROWS = [
     comparedRow('new', 0, 5, 'regressed', { kind: 'exact' }),
     comparedRow('same', 3, 3, 'unchanged', { kind: 'exact' }),
@@ -861,7 +858,7 @@ describe('the off-scale bars (CP3)', () => {
     const emphasis = new ValueStore<string | null>(null)
     const hovered = new ValueStore<string | null>(null)
     const props = { rows, revision: 'r', emphasis, hovered, details: () => 'details' }
-    render(<CompareChart {...props} exact shadows={shadows} />)
+    render(<CompareChart {...props} shadows={shadows} />)
     act(() => chart().onDraw?.(GEOMETRY))
     return { emphasis }
   }
@@ -870,7 +867,7 @@ describe('the off-scale bars (CP3)', () => {
 
   it("draws them, and a shadow's, at a height beyond every finite one, ticks only within", () => {
     // The shadow's largest change, to a quarter, is larger than the bars'.
-    const line = chartBars([comparedRow('down', 4, 1), comparedRow('same', 0, 3)], true)
+    const line = chartBars([comparedRow('down', 4, 1), comparedRow('same', 0, 3)])
     renderChart([{ label: 'shadow', points: line }])
 
     const [gone, down, same, up] = yOf(0)
