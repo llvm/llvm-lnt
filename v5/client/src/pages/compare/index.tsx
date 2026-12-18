@@ -185,6 +185,7 @@ function ComparePage() {
         <>
           <CompareChart
             rows={table.plotted}
+            exact={comparison.exact}
             shadows={lines}
             revision={[...chosenRuns(a), '|', ...chosenRuns(b), '|', metric?.name].join('\n')}
             emphasis={emphasis}

@@ -217,6 +217,85 @@ test('compares a deterministic metric exactly, with a run on each side (CP1, CP2
     .toEqual(['Inconclusive', 'N/A'])
 })
 
+test('draws the tests from or to 0 off-scale, a shadow\'s points too (CP3, CP8)', async ({ page }) => {
+  const [first, second, third] = CODE_SIZE_COMMITS
+  const side = (commit: string) => ({ suite: CODE_SIZE, machine: CODE_SIZE_MACHINE, commit })
+  const { project, suite } = CODE_SIZE
+  await page.goto(
+    `${comparePath(side(first), side(second), { metric: 'code_size' })}` +
+      `&shadow=${project}/${suite}/${CODE_SIZE_MACHINE}/${third}`,
+  )
+  await expect(page.getByRole('list', { name: 'Shadows' })).toContainText('· 7 tests')
+
+  type Drawn = PlotDiv & {
+    _fullLayout: { annotations: { text: string }[]; yaxis: { tickvals: number[] } }
+  }
+  const drawn = () =>
+    plotOf(page).evaluate((element) => {
+      const { _fullData: data, _fullLayout: layout } = element as Drawn
+      return {
+        traces: data.map((trace) => ({ name: trace.name, y: trace.y })),
+        labels: layout.annotations.map((annotation) => annotation.text),
+        ticks: layout.yaxis.tickvals,
+        range: layout.yaxis.range,
+      }
+    })
+  await expect.poll(async () => (await drawn()).traces.map((trace) => trace.name)).toEqual([
+    'comparison',
+    'shadow 1',
+  ])
+  const { traces, labels, ticks, range } = await drawn()
+  // Removed first, added last, every other test, 0 to 0 included, within the finite scale.
+  const [bars, line] = traces.map((trace) => trace.y)
+  expect(bars).toHaveLength(7)
+  const height = bars.at(-1)!
+  expect(bars[0]).toBe(-height)
+  const finite = bars.slice(1, -1).map(Math.abs)
+  expect(Math.max(...finite)).toBeLessThan(height)
+  expect(finite).toContain(0)
+  // The shadow's points beyond it share the bars' height: one more removed at the third commit.
+  expect(line.slice(0, 2)).toEqual([-height, -height])
+  expect(line.at(-1)).toBe(height)
+  expect(labels).toEqual(['from 0', 'to 0'])
+  // No tick beyond the largest finite change, the axis fitting the off-scale areas.
+  expect(Math.max(...ticks.map(Math.abs))).toBeLessThanOrEqual(Math.max(...finite))
+  expect(range[0]).toBeLessThan(-height)
+  expect(range[1]).toBeGreaterThan(height)
+  // The off-scale bars are hatched, the others plain.
+  const fills = await plotOf(page)
+    .locator('.barlayer .point path')
+    .evaluateAll((paths) => paths.map((path) => getComputedStyle(path).fill))
+  expect(fills.map((fill) => fill.startsWith('url('))).toEqual(
+    bars.map((y) => Math.abs(y) === height),
+  )
+
+  // Hovered half way up, an off-scale bar gives its values as the table does, and its details.
+  const halfway = (index: number) => pointOf(page, 0, index, 0.5)
+  const label = page.locator('.hoverlayer .hovertext')
+  await plotOf(page).hover({ position: await halfway(6) })
+  await expect(label).toContainText('std::bit_cast<float>')
+  await expect(label).toContainText('Ratio: N/A')
+  await expect(label).toContainText('Delta %: +∞%')
+  await expect(label).toContainText('Status: Regressed, compared exactly')
+  await plotOf(page).hover({ position: await halfway(0) })
+  await expect(label).toContainText('Ratio: 0.0000')
+  await expect(label).toContainText('Delta %: -100.00%')
+  await plotOf(page).click({ position: await halfway(0) })
+  await expect(page.getByRole('dialog', { name: 'std::optional<int>::value' })).toBeFocused()
+  await page.keyboard.press('Escape')
+
+  // Compile times go to and from 0 too, but are not compared exactly: a zero baseline, whose
+  // status is N/A, is left off, while a test going to 0 is drawn, inconclusive.
+  await pickOption(page, 'Metric', 'Compile Time')
+  await expect.poll(async () => (await drawn()).traces[0].y.length).toBe(5)
+  const compiled = await drawn()
+  expect(compiled.labels).toEqual(['to 0'])
+  expect(compiled.traces[1].y).toHaveLength(5)
+  await plotOf(page).hover({ position: await halfway(0) })
+  await expect(label).toContainText('std::optional<int>::value')
+  await expect(label).toContainText('Status: Inconclusive, ')
+})
+
 test('compares the samples of runs that declare them independent, one run a side (CP1, CP2)', async ({
   page,
 }) => {
