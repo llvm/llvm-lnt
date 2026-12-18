@@ -8,8 +8,9 @@
  * 2. `runValues`: each run's value of each test, with the sample aggregation.
  * 3. `sideValues`: a side's value of each test, from its runs' values, with the run aggregation.
  * 4. `changes`: each test's change, from Welch's t-test between the logs of the two sides'
- *    replicates (see `ReplicateKind`), with its confidence interval at the confidence chosen (see
- *    `changeOf`), unless the comparison is exact (CP2 "Exact comparison").
+ *    replicates (see `ReplicateKind`), or between the replicates themselves when one is 0 or
+ *    negative, with its confidence interval at the confidence chosen (see `changeOf`), unless the
+ *    comparison is exact (CP2 "Exact comparison").
  * 5. `compareRows`: the rows: Delta, Delta %, Ratio, and the status, with the margin chosen, or
  *    from the sign of Delta for a test compared exactly.
  */
@@ -207,19 +208,16 @@ export function criticalT(confidence: number, df: number): number {
 export const MIN_REPLICATES = 2
 
 /**
- * Why a test's change has no confidence interval (CP2 "Status classification"): a replicate that
- * is not positive, which has no logarithm, or fewer than 2 replicates on side A, on side B or on
- * both.
+ * Why a test's change has no confidence interval (CP2 "Status classification"): fewer than 2
+ * replicates on side A, on side B or on both.
  */
-export type NoInterval = { kind: 'nonPositive' } | { kind: 'tooFew'; sides: 'A' | 'B' | 'both' }
+export interface NoInterval {
+  kind: 'tooFew'
+  sides: 'A' | 'B' | 'both'
+}
 
-/**
- * The confidence interval of a test's change (CP2 "Computation Reference"), as the logarithms of
- * the ratio B / A: its estimate, the ratio of the geometric means of the two sides' replicates,
- * and its bounds.
- */
-export interface Interval {
-  kind: 'interval'
+/** A confidence interval from Welch's t-test (CP2 "Computation Reference"). */
+interface Welch {
   /** The confidence level, as a percentage. */
   confidence: number
   estimate: number
@@ -233,6 +231,26 @@ export interface Interval {
 }
 
 /**
+ * The confidence interval of a test's change (CP2 "Computation Reference"), as the logarithms of
+ * the ratio B / A: its estimate, the ratio of the geometric means of the two sides' replicates,
+ * and its bounds.
+ */
+export interface Interval extends Welch {
+  kind: 'interval'
+}
+
+/**
+ * The confidence interval of the difference between the means of the two sides' replicates, B - A,
+ * in the metric's unit, which a test has instead when one of them is 0 or negative, and so has no
+ * logarithm (CP2 "Interval of the difference").
+ */
+export interface Difference extends Welch {
+  kind: 'difference'
+  /** The mean of side A's replicates, which the margin's band is relative to. */
+  baseline: number
+}
+
+/**
  * The change of a test compared exactly (CP2 "Exact comparison"): from the sign of its Delta,
  * rather than from a confidence interval.
  */
@@ -242,34 +260,25 @@ export interface Exact {
 
 const EXACT: Exact = { kind: 'exact' }
 
-/** A test's change: its confidence interval, or why it has none, or that it is compared exactly. */
-export type Change = Interval | NoInterval | Exact
+/**
+ * A test's change: its confidence interval, of the ratio or of the difference, or why it has none,
+ * or that it is compared exactly.
+ */
+export type Change = Interval | Difference | NoInterval | Exact
 
 /**
- * The change between `a` and `b`, two sides' replicates of a test, with its confidence interval at
- * `confidence`, a percentage, from Welch's t-test between their logarithms (CP2 "Computation
- * Reference"), unless a replicate is not positive, or a side has fewer than 2 of them, checked in
- * this order.
+ * The interval of `mean(b) - mean(a)` at `confidence`, a percentage, from Welch's t-test between
+ * `a` and `b`, at least 2 values each.
  */
-export function changeOf(a: readonly number[], b: readonly number[], confidence: number): Change {
-  if (a.some((value) => !(value > 0)) || b.some((value) => !(value > 0))) {
-    return { kind: 'nonPositive' }
-  }
-  if (a.length < MIN_REPLICATES || b.length < MIN_REPLICATES) {
-    const sides = a.length < MIN_REPLICATES ? (b.length < MIN_REPLICATES ? 'both' : 'A') : 'B'
-    return { kind: 'tooFew', sides }
-  }
-  const logA = a.map(Math.log)
-  const logB = b.map(Math.log)
-  const meanA = mean(logA)
-  const meanB = mean(logB)
+function welch(a: readonly number[], b: readonly number[], confidence: number): Welch {
+  const meanA = mean(a)
+  const meanB = mean(b)
   const estimate = meanB - meanA
   // The variance of each side's mean.
-  const spreadA = variance(logA, meanA) / a.length
-  const spreadB = variance(logB, meanB) / b.length
+  const spreadA = variance(a, meanA) / a.length
+  const spreadB = variance(b, meanB) / b.length
   const spread = spreadA + spreadB
-  const interval = (half: number, pValue: number): Interval => ({
-    kind: 'interval',
+  const interval = (half: number, pValue: number): Welch => ({
     confidence,
     estimate,
     low: estimate - half,
@@ -286,9 +295,38 @@ export function changeOf(a: readonly number[], b: readonly number[], confidence:
   )
 }
 
-/** The p-value of a change, or null when it has no interval. */
+/** Whether a replicate is positive, and so has a logarithm. */
+const positive = (value: number) => value > 0
+
+/**
+ * The change between `a` and `b`, two sides' replicates of a test, with its confidence interval at
+ * `confidence`, a percentage (CP2 "Computation Reference"): from Welch's t-test between their
+ * logarithms, or between the replicates themselves when one of them is 0 or negative. Unless a side
+ * has fewer than 2 of them.
+ */
+export function changeOf(
+  a: readonly number[],
+  b: readonly number[],
+  confidence: number,
+): Interval | Difference | NoInterval {
+  if (a.length < MIN_REPLICATES || b.length < MIN_REPLICATES) {
+    const sides = a.length < MIN_REPLICATES ? (b.length < MIN_REPLICATES ? 'both' : 'A') : 'B'
+    return { kind: 'tooFew', sides }
+  }
+  if (a.every(positive) && b.every(positive)) {
+    return { kind: 'interval', ...welch(a.map(Math.log), b.map(Math.log), confidence) }
+  }
+  return { kind: 'difference', baseline: mean(a), ...welch(a, b, confidence) }
+}
+
+/** Whether a change has a confidence interval, of its ratio or of its difference. */
+export function hasInterval(change: Change): change is Interval | Difference {
+  return change.kind === 'interval' || change.kind === 'difference'
+}
+
+/** The p-value of a change, of its ratio or of its difference, or null when it has neither. */
 export function pValueOf(change: Change): number | null {
-  return change.kind === 'interval' ? change.pValue : null
+  return hasInterval(change) ? change.pValue : null
 }
 
 /** What a side's samples for a test give, whatever the aggregation. */
@@ -398,18 +436,43 @@ export const STATUSES = [...COMPARABLE, 'na'] as const
 
 export type Status = (typeof STATUSES)[number]
 
+/** The edges of a margin's band, the lower first, edges included, around a change of 0. */
+type Band = readonly [number, number]
+
 /**
- * The status of a test whose sides can be compared, from its interval, or its lack of one (CP2
- * "Status classification").
+ * The band of `margin`, a percentage, in log space: `[1 / (1 + m), 1 + m]`, symmetric around 0
+ * (CP2 "Status classification").
+ */
+function logBand(margin: number): Band {
+  const edge = Math.log1p(margin / 100)
+  return [-edge, edge]
+}
+
+/**
+ * The band of `margin`, a percentage, around a difference from `baseline`, in the metric's unit:
+ * where Delta % reaches `-m / (1 + m)` and `m`, from `|baseline|` (CP2 "Status classification").
+ * 0 alone with a baseline of 0, which a change from 0 exceeds whatever the margin, or a margin of
+ * 0.
+ */
+function differenceBand(margin: number, baseline: number): Band {
+  const m = margin / 100
+  const size = Math.abs(baseline)
+  return [(-size * m) / (1 + m), size * m]
+}
+
+/**
+ * The status of a test whose sides can be compared, from its interval against the margin, a
+ * percentage, or its lack of one (CP2 "Status classification").
  */
 export function statusOf(
-  change: Interval | NoInterval,
+  change: Interval | Difference | NoInterval,
   margin: number,
   biggerIsBetter: boolean,
 ): Status {
-  return change.kind === 'interval'
-    ? statusOfBounds(change, { margin, biggerIsBetter })
-    : 'inconclusive'
+  if (!hasInterval(change)) return 'inconclusive'
+  const band =
+    change.kind === 'interval' ? logBand(margin) : differenceBand(margin, change.baseline)
+  return statusOfBounds(change, band, biggerIsBetter)
 }
 
 /** The status of a change compared exactly, from the sign of its Delta (CP2 "Exact comparison"). */
@@ -419,18 +482,17 @@ function statusOfDelta(delta: number, biggerIsBetter: boolean): Status {
 }
 
 /**
- * The status of a change from `low` to `high`, logarithms of ratios, against the margin, a
- * percentage: that of an interval, or of a point (`low = high`), as the geomean row's is.
+ * The status of a change from `low` to `high` against the margin's `band`, in the same space: that
+ * of an interval, or of a point (`low = high`), as the geomean row's is.
  */
 function statusOfBounds(
   { low, high }: { low: number; high: number },
-  { margin, biggerIsBetter }: Classifying,
+  [lower, upper]: Band,
+  biggerIsBetter: boolean,
 ): Status {
-  // The margin's band, [1 / (1 + m), 1 + m], is symmetric around 0 in log space.
-  const edge = Math.log1p(margin / 100)
-  if (low > edge) return biggerIsBetter ? 'improved' : 'regressed'
-  if (high < -edge) return biggerIsBetter ? 'regressed' : 'improved'
-  return low >= -edge && high <= edge ? 'unchanged' : 'inconclusive'
+  if (low > upper) return biggerIsBetter ? 'improved' : 'regressed'
+  if (high < lower) return biggerIsBetter ? 'regressed' : 'improved'
+  return low >= lower && high <= upper ? 'unchanged' : 'inconclusive'
 }
 
 /** The values a row of the table shows, the geomean summary row's included. */
@@ -498,17 +560,15 @@ export function valueRow(
 
 /**
  * The status of `row`, a test with `change` (CP2): N/A when a side has no value, from the sign of
- * its Delta when it is compared exactly, and otherwise from its interval, unless the baseline is 0,
- * which makes it N/A.
+ * its Delta when it is compared exactly, and otherwise from its interval.
  */
 function statusOfRow(
-  { delta, ratio }: ValueRow,
+  { delta }: ValueRow,
   change: Change,
   { biggerIsBetter, margin }: Classifying,
 ): Status {
   if (delta === null) return 'na'
   if (change.kind === 'exact') return statusOfDelta(delta, biggerIsBetter)
-  if (ratio === null) return 'na'
   return statusOf(change, margin, biggerIsBetter)
 }
 
@@ -582,12 +642,12 @@ export function geomeanRow(
   // Changes that cancel out may leave a Delta that only rounding makes other than 0.
   const status = exact
     ? statusOfDelta(derived.delta!, options.biggerIsBetter)
-    : statusOfBounds({ low: log, high: log }, options)
+    : statusOfBounds({ low: log, high: log }, logBand(options.margin), options.biggerIsBetter)
   return { a, b, ...derived, status }
 }
 
 /** The categories of the summary bar (CP4), in the order it shows them. */
-export const CATEGORIES = [...COMPARABLE, 'onlyA', 'onlyB', 'zeroBaseline'] as const
+export const CATEGORIES = [...COMPARABLE, 'onlyA', 'onlyB'] as const
 
 export type Category = (typeof CATEGORIES)[number]
 
@@ -600,17 +660,19 @@ export const LABELS: Record<Status | Category, string> = {
   onlyA: 'Only in A',
   onlyB: 'Only in B',
   na: 'N/A',
-  zeroBaseline: 'Zero baseline',
 }
 
 /**
- * The summary bar's category of a row: the side it has a value on, if only one, else its status,
- * with N/A as Zero baseline.
+ * The summary bar's category of a test's row: the side it has a value on, if only one, else its
+ * status, which is N/A only when a side has no value (CP2).
  */
 export function categoryOf(row: Values): Category {
   if (row.a === null) return 'onlyB'
   if (row.b === null) return 'onlyA'
-  return row.status === 'na' ? 'zeroBaseline' : row.status
+  if (row.status === 'na') {
+    throw new Error("Unreachable: a status is N/A only without a side's value")
+  }
+  return row.status
 }
 
 /** How many of `rows` fall in each category of the summary bar (CP4). */

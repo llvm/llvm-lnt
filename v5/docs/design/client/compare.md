@@ -34,7 +34,7 @@ Margin [5] %  Confidence [90% v]  [ ] Hide unchanged  [ ] Hide inconclusive  [Fi
 [▲ Shadow: libc++ › Benchmarks › linux-x86_64 › 014621ede7c1 (llvmorg-21.1.0) · 1 of 2 runs · 301 tests  x]
 <chart>
 
-o Improved 120 (40%)  o Regressed 30 (10%)  o Unchanged 100 (33.3%)  o Inconclusive 50 (16.7%)  o Only in A 2  o Only in B 0  o Zero baseline 1
+o Improved 120 (39.9%)  o Regressed 30 (10%)  o Unchanged 100 (33.2%)  o Inconclusive 51 (16.9%)  o Only in A 2  o Only in B 0
 
 301 of 303 tests shown                                                [Columns] [Copy as CSV]
 [-]  Test                 Value A    Value B    Delta     Delta %   Ratio     Status
@@ -147,9 +147,9 @@ Global controls, shared by both sides:
     |Value B|), in the metric's unit, is at least the value. For measurements
     too small to be meaningful.
 
-  A test passes the filters when it passes every one that applies. A test whose
-  status is N/A passes every filter. The filters never change a test's status:
-  they only narrow the tests looked at (see CP2 "Rows" and CP4).
+  A test passes the filters when it passes every one that applies. A test with
+  a value on only one side passes every filter. The filters never change a
+  test's status: they only narrow the tests looked at (see CP2 "Rows" and CP4).
 
 While the comparison is exact (see CP2 "Exact comparison"), Margin,
 Confidence and "Hide inconclusive" do not apply. They are disabled, saying why
@@ -219,16 +219,21 @@ all use these rows.
   inconclusive, and grey otherwise. The four colors differ from each other, and
   amber has a contrast of at least 3:1 against the page's background.
 - **Status tooltip**: a test's status, unless N/A, gives on hover the bounds of
-  its confidence interval, as the CI column shows them, and what they do
-  against the margin, as in `90% CI is [-1.20%, +7.60%]: may or may not exceed
-  the 5% margin` (`over` for improved and regressed, `under` for unchanged),
-  with `from samples` after the bounds when the replicates are samples (see
-  "Replicates"): `90% CI is [-1.20%, +7.60%] from samples: ...`. Or it says why
-  there is none: `Only 1 run on side A: a CI needs at least 2 runs on each
-  side` (or side B, or each side), or that a run's value is 0 or negative,
-  which it says when both apply. When the replicates are samples, these say
-  `sample` instead of `run`, as in `Only 1 sample on side A: a CI needs at
-  least 2 samples on each side`. When they are the runs' values while some
+  its confidence interval and what they do against the margin, as in `90% CI
+  is [-1.20%, +7.60%]: may or may not exceed the 5% margin` (`over` for
+  improved and regressed, `under` for unchanged), with `from samples` after the
+  bounds when the replicates are samples (see "Replicates"): `90% CI is
+  [-1.20%, +7.60%] from samples: ...`. The bounds are shown as the CI column
+  shows them. Those of an interval of the difference (see "Interval of the
+  difference") are shown as AR6 shows a measured value, with a `+` before a
+  positive one: `90% CI of the difference is [-0.31, +1.2]: may or may not
+  exceed the 5% margin`. When `ā` is 0 (see "Status classification"), it
+  says `a change from 0 exceeds any margin` for improved and regressed, `no
+  change` for unchanged, and `may or may not be a change` for inconclusive. Or
+  it says why there is none: `Only 1 run on side A: a CI needs at least 2 runs
+  on each side` (or side B, or each side). When the replicates are samples,
+  this says `sample` instead of `run`, as in `Only 1 sample on side A: a CI
+  needs at least 2 samples on each side`. When they are the runs' values while some
   selected run declares its samples independent, too few runs is followed by
   why the samples are not used: `Only 1 run on side A: a CI needs at least 2
   runs on each side, since not every selected run declares its samples
@@ -271,8 +276,8 @@ all use these rows.
   | Min, Max | `min`, `max`   | yes      | The smallest and largest sample              | The side has no samples           |
   | Std dev  | `stddev`       | yes      | The sample standard deviation (`n - 1`)      | Fewer than 2 samples              |
   | CV %     | `cv`           | yes      | `Std dev / \|Mean\| * 100`                   | Std dev is N/A, or Mean is 0      |
-  | CI       | `ci`           | no       | The confidence interval of the change (see Computation Reference), at the confidence level chosen, which the header names, as in `90% CI` | The test has no interval |
-  | P-value  | `pvalue`       | no       | The p-value of the change (see Computation Reference) | The test has no interval |
+  | CI       | `ci`           | no       | The confidence interval of the change (see Computation Reference), at the confidence level chosen, which the header names, as in `90% CI` | The test has no interval, or has only the interval of the difference, which is not a percentage change, and which the N/A then gives on hover, as the Status tooltip shows it |
+  | P-value  | `pvalue`       | no       | The p-value of the change, or of the difference (see Computation Reference) | The test has no interval |
 
   The statistics from Samples to CV % are computed over the side's samples for
   the test (see Computation Reference), from all its selected runs together,
@@ -282,10 +287,10 @@ all use these rows.
   the runs' values or the samples. An exact comparison has neither (see "Exact
   comparison"): the menu then leaves them out, and its line says so instead,
   and the table does not show them, even while `columns` holds them (see
-  CP7). A CI is shown as its estimate followed by its
-  bounds in brackets, each a percentage change shown as Delta % is, as in
-  `+58.12% [-16.03%, +197.40%]`. A bound too large to be represented is shown
-  as `+∞%`. A CI sorts by its estimate. A p-value is shown as AR6 shows a
+  CP7). A CI is shown as its bounds in brackets, each a percentage change shown
+  as Delta % is, as in `[-16.03%, +197.40%]`. A bound too large to be
+  represented is shown as `+∞%`. A CI sorts by its estimate, which Copy as CSV
+  writes too. A p-value is shown as AR6 shows a
   measured `real` value, so a tiny one in exponent notation (`2.012e-29`).
 
   A per-side statistic adds an A and a B column. Optional columns sit between
@@ -342,8 +347,7 @@ Notes:
 
 **N/A.** When a side has no value for a test, Delta, Delta %, Ratio and Status
 are N/A. When `vA = 0` (a zero baseline), Delta and Delta % are computed, but
-Ratio and, unless the comparison is exact (see "Exact comparison"), Status are
-N/A.
+Ratio is N/A.
 
 **Replicates.** A side's replicates for a test are the independent observations
 it contributes to the confidence interval of the test's change (see below).
@@ -378,6 +382,18 @@ When `se = 0`, neither side varies: the interval is the estimate alone, and the
 p-value is 0 when `d` is not 0, and 1 when it is. A p-value below `1 - c`
 means that the interval at `c` does not hold 1.
 
+**Interval of the difference.** When `n >= 2` and `m >= 2`, but a replicate on
+either side is 0 or negative, which has no logarithm, the change has the
+interval of the difference `mean(b_j) - mean(a_i)` instead, in the metric's
+unit: computed as above with the replicates themselves in place of their
+logarithms, so that `d` is `mean(b_j) - mean(a_i)`, the interval
+`[d - t * se, d + t * se]` and the estimate `d`, which may differ from Delta.
+The p-value and the case `se = 0` are as above; a p-value below `1 - c` then
+means that the interval at `c` does not hold 0. Which interval a test has
+depends on its replicates rather than on its values: a Value A of 0 implies a
+replicate of 0 or below on side A, but such a replicate does not make Value A
+0, as when it is the median of runs of 0, 5 and 5.
+
 **Status classification** (for tests whose status is not N/A, unless the
 comparison is exact). The margin `m`, as a fraction, gives the band
 `[1 / (1 + m), 1 + m]` of ratios, symmetric in log space, edges included:
@@ -387,11 +403,20 @@ comparison is exact). The margin `m`, as a fraction, gives the band
 | `improved`   | The interval lies entirely beyond an edge of the band, without touching it, on the side that is better given `bigger_is_better`: above `1 + m` if bigger is better, below `1 / (1 + m)` otherwise |
 | `regressed`  | Likewise, on the other side |
 | `unchanged`  | The interval lies entirely within the band |
-| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 replicates, or a replicate is 0 or negative |
+| `inconclusive` | The interval holds an edge of the band and reaches beyond it, or the change has no interval: a side has fewer than 2 replicates |
 
 A margin of 0 makes this a plain significance test: a test is improved or
 regressed when its interval does not hold 1, and unchanged only when neither
 side varies and the two are equal.
+
+An interval of the difference is classified by the same rules, with 0 in place
+of 1, and the band in the metric's unit: `[-|ā| * m / (1 + m), |ā| * m]`, where
+`ā` is `mean(a_i)`, the mean of side A's replicates. Its edges are where Delta %
+reaches `-m / (1 + m)` and `m` from `ā`, as those of the band of ratios are;
+the band treats `ā` as exact. A negative `ā` has the band of its absolute value,
+and `d` has the sign of Delta, as Delta % does. When `ā` is 0, the band is 0
+alone: a change from 0 exceeds any margin, and a test is unchanged only when
+both sides are all 0.
 
 **Exact comparison.** A single run measures a deterministic metric (see D4)
 fully, so when the suites of both sides mark the metric `deterministic`, its
@@ -408,9 +433,8 @@ Delta, with `bigger_is_better`:
 | `unchanged`  | Delta is 0 |
 
 The margin and the confidence play no part, and no test is `inconclusive`. A
-zero baseline is compared like any other value: the status is N/A only when a
-side has no value. The status comes from the sign of Delta even when the
-metric's values do vary, which the Std dev and CV % columns show.
+zero is compared like any other value. The status comes from the sign of Delta
+even when the metric's values do vary, which the Std dev and CV % columns show.
 
 **Geomean summary row.** Computed over the N compared rows where both sides
 have a value and both values are non-zero:
@@ -446,10 +470,8 @@ A zero has no sign, so a side of 0 never has the opposite sign of the other:
 - 0 when both are 0.
 
 The chart draws the infinite ones off-scale (see CP3). A compared row is left
-off the chart when only one side has a value, when `vA` and `vB` have opposite
-signs, which leaves the logarithm undefined, or when `vA = 0` and the
-comparison is not exact, which leaves its status N/A (see "N/A"). In an exact
-comparison, a zero baseline has a status, and is plotted.
+off the chart when only one side has a value, or when `vA` and `vB` have
+opposite signs, which leaves the logarithm undefined.
 
 
 ### CP3: Chart
@@ -469,7 +491,9 @@ CP2 "Chart Y-axis"). Rows that cannot be plotted are left out.
   alone.
 - Rendered as bars, one per test, colored by status (see CP2). Nothing on the
   chart shows the margin: a bar is the change's plotted value, not its
-  interval, and may exceed the margin while its test is inconclusive.
+  interval, and may exceed the margin while its test is inconclusive. It may
+  also lie within the margin while its test is improved or regressed, since the
+  interval comes from all the replicates, whatever the aggregation.
 - **Off-scale**: a bar whose plotted value is infinite is off-scale, at the top
   for +∞ and at the bottom for -∞. The finite scale spans as far on either side
   of 0% as the largest size of a finite plotted value among the bars and the
@@ -549,7 +573,6 @@ counts in exactly one category:
 | Inconclusive  | have Status Inconclusive                         |
 | Only in A     | have a value on side A only                      |
 | Only in B     | have a value on side B only                      |
-| Zero baseline | have a value on both sides, and Status N/A, as a zero baseline gives (see CP2) |
 
 Each category shows a colored dot, its label and its count. The dot is green
 for Improved, red for Regressed and amber for Inconclusive (the status colors
@@ -730,11 +753,9 @@ be dismissed.
 
 **Rendering:**
 - Each shadow's comparison is computed the same way as the main one, between
-  side A and the shadow's runs, exactly when both their suites mark the metric
-  deterministic (see CP2 "Exact comparison"). Its line plots the compared rows
-  (see CP2) that can be plotted in the shadow's comparison (see CP2 "Chart
-  Y-axis"), each at its plotted value there: a zero baseline only when that
-  comparison is exact. A point whose plotted value is infinite is drawn in
+  side A and the shadow's runs. Its line plots the compared rows (see CP2) that
+  can be plotted in the shadow's comparison (see CP2 "Chart Y-axis"), each at
+  its plotted value there. A point whose plotted value is infinite is drawn in
   the off-scale area, where the off-scale bars are (see CP3), with its line's
   marker like any other point: only bars are hatched. A test can have a point
   without a bar, or a bar without a point.

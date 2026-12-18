@@ -13,7 +13,7 @@ const categories = () =>
 
 describe('SummaryBar', () => {
   it('explains the denominator of each share on hover', () => {
-    render(<SummaryBar counts={counts({ regressed: 1, onlyA: 1, zeroBaseline: 1 })} />)
+    render(<SummaryBar counts={counts({ regressed: 1, onlyA: 1 })} />)
 
     const share = 'Out of the 1 test improved, regressed, unchanged or inconclusive.'
     expect(categories()).toEqual([
@@ -23,7 +23,6 @@ describe('SummaryBar', () => {
       ['Inconclusive 0 (0%)', share],
       ['Only in A 1', null],
       ['Only in B 0', null],
-      ['Zero baseline 1', null],
     ])
   })
 

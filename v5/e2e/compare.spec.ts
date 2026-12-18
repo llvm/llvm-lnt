@@ -10,6 +10,7 @@ import {
   AB,
   AB_COMMITS,
   AB_MACHINE,
+  AB_ZERO_COMMITS,
   CODE_SIZE,
   CODE_SIZE_COMMITS,
   CODE_SIZE_MACHINE,
@@ -56,6 +57,25 @@ async function cellsByTest(comparison: Locator, index: number): Promise<Record<s
   const tests = await column(comparison, 1)
   const shown = await column(comparison, index)
   return Object.fromEntries(tests.map((name, i) => [name, shown[i]]))
+}
+
+/**
+ * What the chart draws: each trace's name and heights, the labels of the off-scale areas, the
+ * y-axis's ticks and its range (CP3).
+ */
+function drawnOn(page: Page) {
+  type Drawn = PlotDiv & {
+    _fullLayout: { annotations: { text: string }[]; yaxis: { tickvals: number[] } }
+  }
+  return plotOf(page).evaluate((element) => {
+    const { _fullData: data, _fullLayout: layout } = element as Drawn
+    return {
+      traces: data.map((trace) => ({ name: trace.name, y: trace.y })),
+      labels: layout.annotations.map((annotation) => annotation.text),
+      ticks: layout.yaxis.tickvals,
+      range: layout.yaxis.range,
+    }
+  })
 }
 
 /** Whether what is drawn at each of `points`, in the page's viewport, is part of `element`. */
@@ -171,7 +191,7 @@ test('compares a deterministic metric exactly, with a run on each side (CP1, CP2
     'std::string::find': 'Regressed',
     // +0.05%, far below the margin, which plays no part.
     'std::regex_match': 'Regressed',
-    // From and to 0, which a zero baseline does not keep from being compared.
+    // From and to 0, compared like any other value.
     'std::optional<int>::value': 'Improved',
     'std::bit_cast<float>': 'Regressed',
     'std::monostate::operator==': 'Unchanged',
@@ -195,7 +215,6 @@ test('compares a deterministic metric exactly, with a run on each side (CP1, CP2
     'Inconclusive 0 (0%)',
     'Only in A 1',
     'Only in B 1',
-    'Zero baseline 0',
   ])
   // What only a comparison from intervals uses is disabled, saying why.
   const margin = page.getByRole('textbox', { name: 'Margin' })
@@ -227,19 +246,7 @@ test('draws the tests from or to 0 off-scale, a shadow\'s points too (CP3, CP8)'
   )
   await expect(page.getByRole('list', { name: 'Shadows' })).toContainText('· 7 tests')
 
-  type Drawn = PlotDiv & {
-    _fullLayout: { annotations: { text: string }[]; yaxis: { tickvals: number[] } }
-  }
-  const drawn = () =>
-    plotOf(page).evaluate((element) => {
-      const { _fullData: data, _fullLayout: layout } = element as Drawn
-      return {
-        traces: data.map((trace) => ({ name: trace.name, y: trace.y })),
-        labels: layout.annotations.map((annotation) => annotation.text),
-        ticks: layout.yaxis.tickvals,
-        range: layout.yaxis.range,
-      }
-    })
+  const drawn = () => drawnOn(page)
   await expect.poll(async () => (await drawn()).traces.map((trace) => trace.name)).toEqual([
     'comparison',
     'shadow 1',
@@ -284,16 +291,97 @@ test('draws the tests from or to 0 off-scale, a shadow\'s points too (CP3, CP8)'
   await expect(page.getByRole('dialog', { name: 'std::optional<int>::value' })).toBeFocused()
   await page.keyboard.press('Escape')
 
-  // Compile times go to and from 0 too, but are not compared exactly: a zero baseline, whose
-  // status is N/A, is left off, while a test going to 0 is drawn, inconclusive.
+  // Compile times go to and from 0 too, but are not compared exactly: with a run on each side,
+  // the tests from or to 0 are drawn, inconclusive.
   await pickOption(page, 'Metric', 'Compile Time')
-  await expect.poll(async () => (await drawn()).traces[0].y.length).toBe(5)
+  await expect.poll(async () => (await drawn()).traces[0].y.length).toBe(7)
   const compiled = await drawn()
-  expect(compiled.labels).toEqual(['to 0'])
-  expect(compiled.traces[1].y).toHaveLength(5)
+  expect(compiled.labels).toEqual(['from 0', 'to 0'])
+  expect(compiled.traces[1].y).toHaveLength(7)
   await plotOf(page).hover({ position: await halfway(0) })
   await expect(label).toContainText('std::optional<int>::value')
-  await expect(label).toContainText('Status: Inconclusive, ')
+  await expect(label).toContainText('Status: Inconclusive, only 1 run on each side')
+})
+
+test('compares the tests with runs of 0 from the interval of their difference (CP2, CP3, CP4)', async ({
+  page,
+}) => {
+  const side = (commit: string) => ({ suite: AB, machine: AB_MACHINE, commit })
+  const path = comparePath(side(AB_ZERO_COMMITS.base), side(AB_ZERO_COMMITS.change), {
+    metric: 'execution_time',
+  })
+  await page.goto(path)
+
+  const comparison = table(page, 'Comparison')
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  expect(await cellsByTest(comparison, 7)).toEqual({
+    // Over iota, count and push_back, the tests without a value of 0: iota doubles.
+    Geomean: 'Regressed',
+    'std::fill_n(char*)/64': 'Regressed',
+    'std::vector<int>::clear/1024': 'Improved',
+    'std::destroy(int*)/1024': 'Unchanged',
+    // Side B is mostly 0 too, with a few ticks: not told from noise.
+    'std::uninitialized_default_construct(int*)/1024': 'Inconclusive',
+    // A run of 0 among side A's: doubled, then about 4% up, which may or may not be beyond 5%.
+    'std::iota(int*)/1024': 'Regressed',
+    'std::count(int*)/1024': 'Inconclusive',
+    'std::vector<int>::push_back/1024': 'Unchanged',
+  })
+  const titleOf = (test: string) =>
+    rows(comparison).filter({ hasText: test }).locator('[title]').last()
+  await expect(titleOf('std::fill_n(char*)/64')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[\+[\d.]+e-9, \+[\d.]+e-9\]: a change from 0 exceeds any margin$/,
+  )
+  // To 0, against the margin from side A's mean.
+  await expect(titleOf('std::vector<int>::clear/1024')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[-[\d.]+e-9, -[\d.]+e-9\]: over the 5% margin$/,
+  )
+  await expect(titleOf('std::destroy(int*)/1024')).toHaveAttribute(
+    'title',
+    '90% CI of the difference is [0, 0]: no change',
+  )
+  await expect(titleOf('std::uninitialized_default_construct(int*)/1024')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[-[\d.]+e-\d+, \+[\d.]+e-9\]: may or may not be a change$/,
+  )
+  await expect(titleOf('std::iota(int*)/1024')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[\+[\d.]+e-9, \+[\d.]+e-9\]: over the 5% margin$/,
+  )
+  await expect(titleOf('std::count(int*)/1024')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[-[\d.]+e-\d+, \+[\d.]+e-9\]: may or may not exceed the 5% margin$/,
+  )
+  await expect(page.getByRole('list', { name: 'Summary' }).getByRole('listitem')).toHaveText([
+    'Improved 1 (14.3%)',
+    'Regressed 2 (28.6%)',
+    'Unchanged 2 (28.6%)',
+    'Inconclusive 2 (28.6%)',
+    'Only in A 0',
+    'Only in B 0',
+  ])
+
+  // Every test is drawn, the three from or to 0 off-scale.
+  await expect
+    .poll(async () => {
+      const { traces, labels } = await drawnOn(page)
+      return { bars: traces[0].y.length, labels }
+    })
+    .toEqual({ bars: 7, labels: ['from 0', 'to 0'] })
+
+  // No CI, which would be a percentage change, but the p-value of the difference, and the interval
+  // of the difference on hover of the CI's N/A.
+  await page.goto(`${path}&columns=ci&columns=pvalue`)
+  await expect(rows(comparison).first()).toContainText('Geomean')
+  expect((await cellsByTest(comparison, 7))['std::iota(int*)/1024']).toBe('N/A')
+  expect((await cellsByTest(comparison, 8))['std::iota(int*)/1024']).toMatch(/^\d/)
+  const ci = rows(comparison).filter({ hasText: 'std::iota(int*)/1024' }).locator('td').nth(7)
+  await expect(ci.locator('[title]')).toHaveAttribute(
+    'title',
+    /^90% CI of the difference is \[\+[\d.]+e-9, \+[\d.]+e-9\]$/,
+  )
 })
 
 test('compares the samples of runs that declare them independent, one run a side (CP1, CP2)', async ({

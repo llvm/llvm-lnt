@@ -4,8 +4,9 @@
  * - the `libcxx` project ("libc++"), with the `benchmarks` suite ("Microbenchmarks") and its real
  *   runs from server/tests/data/libcxx, the `header-sizes` suite, without runs, the `code-size`
  *   suite ("Code Size"), with a deterministic metric measured once per commit (see
- *   `codeSizeRuns`), and the `ab-experiments` suite ("A/B Experiments"), whose runs declare their
- *   samples independent (see `abRuns`);
+ *   `codeSizeRuns`), and the `ab-experiments` suite ("A/B Experiments"), with a pull request whose
+ *   runs declare their samples independent (see `abRuns`), and one whose benchmarks go to and from
+ *   0 (see `abZeroRuns`);
  * - the `llvm` project ("LLVM"), with the `nts` suite and its real runs from server/tests/data/nts;
  * - the `swift` project, without a display name or suites;
  * - a synthetic history of `libcxx/benchmarks`, with regressions, profiles, machines beyond the
@@ -123,7 +124,10 @@ function codeSizeRuns(): Submission[] {
   }))
 }
 
-/** The seeded suite of A/B experiments, whose runs declare their samples independent (O1). */
+/**
+ * The seeded suite of A/B experiments: those of `AB_COMMITS`, whose runs mostly declare their
+ * samples independent (O1), and those of `AB_ZERO_COMMITS`, whose runs do not.
+ */
 export const AB: SuiteRef = { project: 'libcxx', suite: 'ab-experiments' }
 
 /** The machine of `AB`. */
@@ -152,6 +156,75 @@ const AB_TESTS: Record<string, { time: number; change: number; noise: number }> 
 }
 
 /**
+ * The commits of a second pull request measured on `AB`, ad hoc ones too: its base, and its only
+ * revision.
+ */
+export const AB_ZERO_COMMITS = { base: 'pr-5678-base', change: 'pr-5678' }
+
+/**
+ * Each test of `AB_ZERO_COMMITS`: its time at the base and at the pull request, either the value of
+ * each run, or a time which they vary around by 1%, 0 for a benchmark the compiler optimizes away.
+ * With a run of 0, a test is compared from the interval of its difference (CP2): with 5 runs on
+ * each side, from or to 0 entirely, or with a single run of 0 among others, the change is clear, or
+ * not, at any confidence.
+ */
+const AB_ZERO_TESTS: Record<string, { base: number | number[]; change: number | number[] }> = {
+  // The pull request keeps the compiler from optimizing the benchmark away.
+  'std::fill_n(char*)/64': { base: 0, change: 2e-9 },
+  // It lets the compiler see that clearing a vector of int destroys nothing.
+  'std::vector<int>::clear/1024': { base: 5e-9, change: 0 },
+  'std::destroy(int*)/1024': { base: 0, change: 0 },
+  // Below the clock's resolution: most runs read 0, or a tick, and one more.
+  'std::uninitialized_default_construct(int*)/1024': { base: 0, change: [0, 0, 1e-9, 1e-9, 6e-9] },
+  // Optimized away by one of the base's builds, but not the others: doubled, then by about 4%.
+  'std::iota(int*)/1024': { base: [0, 5e-9, 5e-9, 5e-9, 5e-9], change: 1e-8 },
+  'std::count(int*)/1024': { base: [0, 5e-9, 5e-9, 5e-9, 5e-9], change: 5.2e-9 },
+  'std::vector<int>::push_back/1024': { base: 1.8e-6, change: 1.8e-6 },
+}
+
+/**
+ * The runs of `AB_ZERO_COMMITS`: 5 at the base and 5 at the pull request, interleaved, each
+ * measuring each test once, so that whether they declare their samples independent makes no
+ * difference, which they do not.
+ */
+function abZeroRuns(): Submission[] {
+  return Array.from({ length: 10 }, (_, i) => {
+    const commit = i % 2 === 0 ? AB_ZERO_COMMITS.base : AB_ZERO_COMMITS.change
+    const run = Math.floor(i / 2)
+    return abRun(commit, i, 11, false, (rand) =>
+      Object.entries(AB_ZERO_TESTS).map(([name, times]) => {
+        const time = commit === AB_ZERO_COMMITS.base ? times.base : times.change
+        const value = Array.isArray(time) ? time[run] : time * Math.exp(0.01 * gaussian(rand))
+        return { name, samples: [{ execution_time: round(value) }] }
+      }),
+    )
+  })
+}
+
+/**
+ * The `i`th run of `AB`, at `commit`, measured on the `day`th of September 2026, `i` seconds after
+ * noon, whose `tests` come from a random stream of its own.
+ */
+function abRun(
+  commit: string,
+  i: number,
+  day: number,
+  independent: boolean,
+  tests: (rand: () => number) => Submission['tests'],
+): Submission {
+  const key = `ab/${commit}/${i}`
+  return {
+    format_version: '5',
+    uuid: uuidFor(key),
+    measured_at: new Date(Date.UTC(2026, 8, day, 12, 0, i)).toISOString(),
+    independent_samples: independent,
+    machine: { name: AB_MACHINE, tracked: false },
+    commit: { value: commit, delete_after_inactive_days: 365 },
+    tests: tests(random(key)),
+  }
+}
+
+/**
  * The runs of `AB`, measured on the same day, each repetition in a process of its own, interleaved
  * with the other side's: one at the base and one at the first revision, each with 10 samples per
  * test, which both declare independent, so that they compare with a CI from one run per side (CP2
@@ -166,23 +239,15 @@ function abRuns(): Submission[] {
     { commit: AB_COMMITS.second, samples: 3, independent: false },
   ]
   return runs.map(({ commit, samples, independent }, i) => {
-    const key = `ab/${commit}/${i}`
-    const rand = random(key)
     const changed = commit !== AB_COMMITS.base
-    return {
-      format_version: '5',
-      uuid: uuidFor(key),
-      measured_at: new Date(Date.UTC(2026, 8, 10, 12, 0, i)).toISOString(),
-      independent_samples: independent,
-      machine: { name: AB_MACHINE, tracked: false },
-      commit: { value: commit, delete_after_inactive_days: 365 },
-      tests: Object.entries(AB_TESTS).map(([name, { time, change, noise }]) => ({
+    return abRun(commit, i, 10, independent, (rand) =>
+      Object.entries(AB_TESTS).map(([name, { time, change, noise }]) => ({
         name,
         samples: Array.from({ length: samples }, () => ({
           execution_time: round(time * (changed ? change : 1) * Math.exp(noise * gaussian(rand))),
         })),
       })),
-    }
+    )
   })
 }
 
@@ -270,7 +335,7 @@ export const PROJECTS: Project[] = [
           commit_fields: [],
         },
         async extra(api) {
-          await submitAll(api, AB, abRuns())
+          await submitAll(api, AB, [...abRuns(), ...abZeroRuns()])
         },
       },
     ],

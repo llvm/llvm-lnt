@@ -385,8 +385,7 @@
 .unchanged,
 .na,
 .onlyA,
-.onlyB,
-.zeroBaseline {
+.onlyB {
   --status-color: var(--lnt-muted);
 }
 

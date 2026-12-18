@@ -16,6 +16,7 @@ import {
   CLASSIFIED,
   COMPARED,
   EXACT,
+  WITH_ZERO,
   comparison,
   listedTests,
   mockWorld,
@@ -440,7 +441,7 @@ describe('optional columns (CP2)', () => {
     expect(await listedTests()).toEqual(['d', 'a', 'b', 'c'])
   })
 
-  it("shows each test's CI and p-value, from its runs' values, N/A without an interval", async () => {
+  it("shows each test's CI and p-value, from its runs' values, N/A without an interval of the ratio", async () => {
     mockWorld({
       ...CLASSIFIED,
       samples: {
@@ -461,12 +462,13 @@ describe('optional columns (CP2)', () => {
         .slice(-3, -1)
     expect(headersOf(await table('Comparison')).slice(-3)).toEqual(['95% CI', 'P-value', 'Status'])
     // Without variance, the interval is the change itself, whose p-value is 0.
-    expect(cells('exact')).toEqual(['+50.00% [+50.00%, +50.00%]', '0'])
-    // The estimate is the ratio of the geometric means of the runs' values: 0.5 for down.
-    expect(cells('down')?.[0]).toMatch(/^-50\.00% \[-\d+\.\d\d%, -\d+\.\d\d%\]$/)
+    expect(cells('exact')).toEqual(['[+50.00%, +50.00%]', '0'])
+    // Its bounds alone, around the estimate, the ratio of the geometric means of the runs' values.
+    expect(cells('down')?.[0]).toMatch(/^\[-\d+\.\d\d%, -\d+\.\d\d%\]$/)
     expect(Number(cells('up')?.[1])).toBeLessThan(0.01)
     expect(cells('one')).toEqual(['N/A', 'N/A'])
-    expect(cells('neg')).toEqual(['N/A', 'N/A'])
+    // No CI, its interval being that of the difference, but its p-value.
+    expect(cells('neg')).toEqual(['N/A', '0.7952'])
     expect(cells('only')).toEqual(['N/A', 'N/A'])
     // Empty on the geomean.
     expect(rows[0].split(' | ').slice(-3, -1)).toEqual(['', ''])
@@ -481,7 +483,7 @@ describe('optional columns (CP2)', () => {
     renderPage(`${COMPARED}&columns=ci&confidence=99`)
 
     const row = (await comparison()).find((entry) => entry.startsWith('t |'))
-    expect(row?.split(' | ').at(-2)).toBe('0.00% [-100.00%, +∞%]')
+    expect(row?.split(' | ').at(-2)).toBe('[-100.00%, +∞%]')
     fireEvent.click(screen.getByRole('button', { name: 'Copy as CSV' }))
     await waitFor(() => expect(writeText).toHaveBeenCalled())
     const line = writeText.mock.calls[0][0].split('\r\n')[2].split(',')
@@ -570,6 +572,27 @@ describe('Copy as CSV (CP2)', () => {
     expect(one.slice(6)).toEqual(['', '', '', 'Inconclusive'])
   })
 
+  it('shows no CI for a test from 0, but the p-value of its difference, and copies them so', async () => {
+    const writeText = mockClipboard()
+    mockWorld(WITH_ZERO)
+    renderPage(`${COMPARED}&columns=ci&columns=pvalue&test_filter=^appeared$&test_filter_regex=true`)
+
+    const rows = await comparison()
+    // With 1 degree of freedom, p is 2 / π × atan(1 / t), and t is 5.1 / 0.1.
+    expect(rows[1].split(' | ').slice(-3)).toEqual(['N/A', '0.01248', 'Regressed'])
+    // The interval of the difference, on hover of its CI's N/A.
+    expect(screen.getByTitle('90% CI of the difference is [+4.469, +5.731]')).toHaveTextContent(
+      /^N\/A$/,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Copy as CSV' }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled())
+    const [, , line] = writeText.mock.calls[0][0].split('\r\n')
+    const cells = line.split(',')
+    expect(cells.slice(6, 9)).toEqual(['', '', ''])
+    expect(Number(cells[9])).toBeCloseTo((2 / Math.PI) * Math.atan(1 / 51), 12)
+  })
+
   it('copies the compared rows, in the order they are sorted in, with the geomean first', async () => {
     const writeText = mockClipboard()
     mockWorld(CHANGES)
@@ -614,7 +637,12 @@ describe('Copy as CSV (CP2)', () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalled())
     const [, , ...lines] = writeText.mock.calls[0][0].split('\r\n')
-    expect(lines).toEqual(['up,0,1,1,Infinity,,', 'zero,0,0,0,0,,', 'down,0,-1,-1,-Infinity,,'])
+    // With a single run on side B, each is inconclusive.
+    expect(lines).toEqual([
+      'up,0,1,1,Infinity,,Inconclusive',
+      'zero,0,0,0,0,,Inconclusive',
+      'down,0,-1,-1,-Infinity,,Inconclusive',
+    ])
   })
 })
 
