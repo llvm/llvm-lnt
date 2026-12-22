@@ -34,3 +34,12 @@ export function colorOfName(name: string): string {
   }
   return traceColor((hash >>> 0) % TRACE_COLORS.length)
 }
+
+/** The darker shade of a `#rrggbb` colour, halfway to black so that it keeps its hue. */
+export function darkerShade(color: string): string {
+  const half = (offset: number) =>
+    Math.round(parseInt(color.slice(offset, offset + 2), 16) / 2)
+      .toString(16)
+      .padStart(2, '0')
+  return `#${half(1)}${half(3)}${half(5)}`
+}

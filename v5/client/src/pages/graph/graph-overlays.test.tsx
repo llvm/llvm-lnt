@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../../api/client'
 import type { SuiteSchema } from '../../api/suites'
 import type { PlotGeometry } from '../../components/chart'
+import { colorOfName, darkerShade } from '../../chart-colors'
 import { formatTimestamp, shortUuid } from '../../format'
 import { signIn } from '../../test/auth'
 import { mockClipboard } from '../../test/clipboard'
@@ -19,7 +20,7 @@ import {
   uuidOf,
 } from '../../test/fixtures'
 import { hoverText } from '../../test/hover-text'
-import { errorResponse, mockApi, ndjsonResponse } from '../../test/mock-api'
+import { errorResponse, mockApi, mockSeries, ndjsonResponse } from '../../test/mock-api'
 import {
   commitCard,
   currentUrl,
@@ -53,6 +54,7 @@ import {
   pointOf,
   testPage,
   testTable,
+  type Recorded,
   type Sample,
   type World,
 } from './graph-world'
@@ -2236,5 +2238,132 @@ describe('the panels of several metrics (GR1)', () => {
     act(() => held.open())
     await main().findByText('The tests could not be listed', { exact: false })
     expect(said()).toEqual([true])
+  })
+})
+
+describe('the segments', () => {
+  const HASH_SAMPLES: Record<string, Sample[]> = {
+    'm1/a': [
+      ['c10', 'r1', 'aaa'],
+      ['c20', 'r2', 'bbb'],
+    ],
+  }
+  const COLOR_OF_A = colorOfName('a')
+  const scatterNamed = (name: string) => curve(name) as PlotData
+
+  const testsAskedFor = (recorded: Recorded, metric: string) =>
+    recorded.series
+      .filter(({ query }) => query.get('metric') === metric)
+      .map(({ query }) => `${query.get('machine')}/${query.getAll('test').join(',')}`)
+
+  it("offers the suite's text metrics, none by default, once a suite is selected", async () => {
+    const recorded = mockWorld({ samplesOf: { hash: HASH_SAMPLES } })
+    renderPage(`${ONE_MACHINE}&test=a`)
+    await waitFor(() => expect(dataTraces()).toHaveLength(1))
+
+    expect(selectButton('Segment by')).toHaveTextContent('None')
+    expect(dataTraces()[0].marker.color).toBe(COLOR_OF_A)
+    expect(testsAskedFor(recorded, 'hash')).toEqual([])
+    await userEvent.setup().click(selectButton('Segment by'))
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'None',
+      'hash',
+    ])
+  })
+
+  it('is disabled until a suite is selected, and for a suite without a text metric', async () => {
+    const withoutTextMetric: SuiteSchema = {
+      ...GRAPH_SUITE,
+      name: 'plain',
+      metrics: GRAPH_SUITE.metrics.filter((entry) => entry.type !== 'text'),
+    }
+    mockWorld({ suites: [withoutTextMetric] })
+    renderPage('/graph')
+    await waitFor(() => expect(selectButton('Suite')).toBeEnabled())
+    expect(selectButton('Segment by')).toBeDisabled()
+
+    await pickSuite('Suite', 'llvm', 'plain')
+
+    expect(selectButton('Segment by')).toBeDisabled()
+    expect(selectButton('Segment by')).toHaveAccessibleDescription('This suite has no text metric.')
+  })
+
+  it('shades every other value of a trace, emphasizes and fades with it, and tells it', async () => {
+    const recorded = mockWorld({ samplesOf: { hash: HASH_SAMPLES } })
+    renderPage(`${GRAPHED}&test=a&test=b&segment_by=hash`)
+
+    await waitFor(() => expect(curve('a - m1 - segments')).toBeDefined())
+    const traceOfA = scatterNamed('a - m1')
+    expect(traceOfA.marker.color).toEqual([COLOR_OF_A, darkerShade(COLOR_OF_A)])
+    expect(traceOfA.line.color).toBe(COLOR_OF_A)
+    expect(hoverText(traceOfA, 0)).toContain('<br>hash: aaa<br><i>Click for details</i>')
+    expect(hoverText(traceOfA, 1)).toContain('<br>hash: bbb (changed)<br><i>Click for details</i>')
+    expect(curve('a - m1 - segments')).toMatchObject({
+      x: ['c10', 'c20'],
+      y: [1, 2],
+      hoverinfo: 'skip',
+    })
+    expect(scatterNamed('b - m1').marker.color).toBe(colorOfName('b'))
+    expect(drawn()).toEqual(['a - m1', 'a - m1 - segments', 'b - m1', 'b - m2'])
+    expect(testsAskedFor(recorded, 'hash').sort()).toEqual(['m1/a', 'm1/b', 'm2/b'])
+
+    fireEvent.mouseEnter(testTable().getByText('a').closest('tr')!)
+    expect(scatterNamed('a - m1 - segments').line.width).toBe(3)
+    fireEvent.mouseEnter(testTable().getByText('b').closest('tr')!)
+    expect(scatterNamed('a - m1 - segments').opacity).toBe(0.2)
+  })
+
+  it('asks for a test once per machine, however many panels plot it', async () => {
+    const recorded = mockWorld({ samplesOf: { hash: HASH_SAMPLES } })
+    renderPage(`${ONE_MACHINE}&metric=compile_time&test=a&segment_by=hash`)
+
+    await waitFor(() => expect(curve('a - m1 - segments')).toBeDefined())
+    expect(testsAskedFor(recorded, 'hash')).toEqual(['m1/a'])
+  })
+
+  it('keeps the metric picked in the URL, and drops it once None is picked', async () => {
+    mockWorld({ samplesOf: { hash: HASH_SAMPLES } })
+    renderPage(`${ONE_MACHINE}&test=a`)
+    await waitFor(() => expect(dataTraces()).toHaveLength(1))
+
+    await pickOption('Segment by', 'hash')
+
+    expect(query().segment_by).toEqual(['hash'])
+    await waitFor(() => expect(curve('a - m1 - segments')).toBeDefined())
+
+    await pickOption('Segment by', 'None')
+
+    expect(query().segment_by).toBeUndefined()
+    await waitFor(() => expect(drawn()).not.toContain('a - m1 - segments'))
+    expect(scatterNamed('a - m1').marker.color).toBe(COLOR_OF_A)
+  })
+
+  it('drops a metric of the URL that the suite has not as a text metric', async () => {
+    mockWorld()
+    renderPage(`${ONE_MACHINE}&segment_by=execution_time`)
+
+    await waitFor(() => expect(query().segment_by).toBeUndefined())
+    expect(selectButton('Segment by')).toHaveTextContent('None')
+  })
+
+  it('says the data could not be loaded, keeps the traces drawn, and loads again', async () => {
+    let failing = true
+    mockWorld({ samplesOf: { hash: HASH_SAMPLES } })
+    server.use(
+      mockSeries(({ request }) => {
+        const askedMetric = new URL(request.url).searchParams.get('metric')
+        if (askedMetric === 'hash' && failing) return errorResponse(500, 'internal', 'Broke.')
+      }),
+    )
+    renderPage(`${ONE_MACHINE}&test=a&segment_by=hash`)
+
+    expect(
+      await main().findByText(/The data of some tests could not be loaded/),
+    ).toBeInTheDocument()
+    expect(scatterNamed('a - m1').marker.color).toBe(COLOR_OF_A)
+
+    failing = false
+    fireEvent.click(within(main().getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(curve('a - m1 - segments')).toBeDefined())
   })
 })

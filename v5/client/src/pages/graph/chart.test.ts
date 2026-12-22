@@ -14,6 +14,7 @@ import {
   plotlyTrace,
   regressionMarkers,
   regressionShapes,
+  segmentTrace,
   withEmphasis,
   type RegressionMark,
   type Trace,
@@ -169,6 +170,59 @@ describe('plotlyTrace', () => {
     expect(hoverText(drawn, 0)).toContain(
       '<b>fmt/%{x}</b><br>Machine: &lt;&amp;&gt;<br>Commit: c1 %{y}<br>',
     )
+  })
+})
+
+describe('segments', () => {
+  const HASH_METRIC = metric('hash', { type: 'text', display_name: 'Ha<sh>' })
+  const segmentedTrace = (...values: (string | undefined)[]): Trace => ({
+    metric: SECONDS,
+    panel: 1,
+    test: 't<1>',
+    machine: 'm1',
+    machineLabel: 'm1',
+    machineIndex: 0,
+    color: '#1f77b4',
+    points: values.map((_, i) => ({ commit: `c${i}`, position: i, value: 10 * i, runs: 1 })),
+    segmentBy: {
+      metric: HASH_METRIC,
+      values: new Map(
+        values.flatMap((value, i): [string, string][] =>
+          value === undefined ? [] : [[`c${i}`, value]],
+        ),
+      ),
+    },
+  })
+
+  it('shades the markers of every other value, and leaves unshifted traces in one colour', () => {
+    const plotted = plotlyTrace(segmentedTrace('a', 'b', 'a'), display)
+    expect(plotted.marker?.color).toEqual(['#1f77b4', '#103c5a', '#1f77b4'])
+    expect(plotted.line?.color).toBe('#1f77b4')
+
+    expect(plotlyTrace(segmentedTrace('a', 'a'), display).marker?.color).toBe('#1f77b4')
+  })
+
+  it("tells each point's value in its tooltip, and whether it changed, escaped", () => {
+    const plotted = plotlyTrace(segmentedTrace('<a>', 'b', undefined), display)
+
+    expect(hoverText(plotted, 0)).toContain('(1 run)<br>Ha&lt;sh&gt;: &lt;a&gt;<br><i>Click')
+    expect(hoverText(plotted, 1)).toContain('(1 run)<br>Ha&lt;sh&gt;: b (changed)<br><i>Click')
+    expect(hoverText(plotted, 2)).toContain('(1 run)<br><i>Click')
+  })
+
+  it('draws shaded runs from the point before each change, broken by null between runs', () => {
+    expect(segmentTrace(segmentedTrace('a', 'b', 'b', 'a', 'c'))).toEqual({
+      type: 'scatter',
+      mode: 'lines',
+      name: 't&lt;1&gt; - m1 - segments',
+      yaxis: panelAxes(1).values,
+      x: ['c0', 'c1', 'c2', 'c2', 'c3', 'c4'],
+      y: [0, 10, 20, null, 30, 40],
+      connectgaps: false,
+      hoverinfo: 'skip',
+      line: { color: '#103c5a', width: 1.5 },
+    })
+    expect(segmentTrace(segmentedTrace('a', 'a'))).toBeNull()
   })
 })
 

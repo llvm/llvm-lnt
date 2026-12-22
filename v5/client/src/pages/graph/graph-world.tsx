@@ -35,7 +35,7 @@ export const TEXT_SUITE: SuiteSchema = {
 }
 
 /** A sample: its commit, its run (one per letter), and its value. */
-export type Sample = [commit: string, run: string, value: number, measuredAt?: string]
+export type Sample = [commit: string, run: string, value: number | string, measuredAt?: string]
 
 export interface World {
   machines?: string[]

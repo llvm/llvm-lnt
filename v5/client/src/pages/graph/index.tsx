@@ -118,6 +118,7 @@ const PARAMS = {
   sample_agg: enumParam(AGGREGATIONS, DEFAULT_AGGREGATION),
   run_agg: enumParam(AGGREGATIONS, DEFAULT_AGGREGATION),
   regressions: enumParam(ANNOTATIONS.map((option) => option.value), 'off'),
+  segment_by: stringParam(),
   baseline: baselineParam(),
   highlight: highlightParam(),
 }
@@ -129,6 +130,7 @@ const IN_SUITE = {
   metric: [] as string[],
   test: [] as string[],
   highlight: [] as string[],
+  segment_by: '',
 }
 
 const NO_NAMES: string[] = []
@@ -192,6 +194,24 @@ function GraphPage() {
     suites,
     () => schema === undefined || metrics.length === settings.metric.length,
     () => update({ metric: metricNames }),
+  )
+
+  const textMetrics = useMemo(
+    () => schema?.metrics.filter((entry) => entry.type === 'text') ?? NO_METRICS,
+    [schema],
+  )
+  const segmentBy = textMetrics.find((entry) => entry.name === settings.segment_by) ?? null
+  const segmentOptions = useMemo(
+    () => [
+      { value: '', label: 'None' },
+      ...textMetrics.map((entry) => ({ value: entry.name, label: labelOf(entry) })),
+    ],
+    [textMetrics],
+  )
+  useDropUnusable(
+    suites,
+    () => schema === undefined || settings.segment_by === '' || segmentBy !== null,
+    () => update({ segment_by: '' }),
   )
 
   // The branch plotted, once the suite's branches are known: nothing is plotted until then, since
@@ -266,7 +286,14 @@ function GraphPage() {
     if (shared || known) update({ test: shared ? sorted : [] })
   }, [sorted, shared, known, update])
 
-  const series = useSeries(suite, branch, metricNames, selected, tests.byMetric)
+  const series = useSeries(
+    suite,
+    branch,
+    metricNames,
+    selected,
+    tests.byMetric,
+    segmentBy?.name ?? null,
+  )
   const scaffold = useScaffold(suite, branch, machines)
 
   // The baselines (GR9), those of the URL that are unusable dropped (AR2 "State").
@@ -471,6 +498,14 @@ function GraphPage() {
             onChange={(value) => update({ regressions: value })}
             isDisabled={disabled}
           />
+          <Select
+            label="Segment by"
+            options={segmentOptions}
+            value={segmentBy?.name ?? ''}
+            onChange={(value) => update({ segment_by: value })}
+            isDisabled={disabled || textMetrics.length === 0}
+            title={disabled || textMetrics.length > 0 ? undefined : 'This suite has no text metric.'}
+          />
         </div>
         {/* What is drawn on the chart besides the data. */}
         <div className={styles.overlays}>
@@ -551,6 +586,7 @@ function GraphPage() {
         selected={sorted}
         scaffold={scaffold}
         series={series}
+        segmentBy={segmentBy}
         sampleAgg={settings.sample_agg}
         runAgg={settings.run_agg}
         settled={

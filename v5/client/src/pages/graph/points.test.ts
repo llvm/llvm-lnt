@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Measurement } from '../../api/series'
-import { combineRuns, pointsOf, runValues } from './points'
+import { combineRuns, identitiesOf, pointsOf, runValues, type Point } from './points'
 
 const POSITIONS = new Map([
   ['c1', 0],
@@ -60,5 +60,45 @@ describe('runValues (GR1)', () => {
       { run: 'r2', measured: later, value: 10 },
     ])
     expect(combineRuns(runs, 'mean')).toBe(7.5)
+  })
+})
+
+describe('identitiesOf', () => {
+  const pointsAt = (...commits: string[]): Point[] =>
+    commits.map((commit, position) => ({ commit, position, value: 1, runs: 1 }))
+
+  it('flips the shade at each change of value, back included', () => {
+    const values = new Map([
+      ['c1', 'aa'],
+      ['c2', 'aa'],
+      ['c3', 'bb'],
+      ['c4', 'aa'],
+    ])
+
+    expect(identitiesOf(pointsAt('c1', 'c2', 'c3', 'c4'), values)).toEqual([
+      { value: 'aa', shaded: false, changed: false },
+      { value: 'aa', shaded: false, changed: false },
+      { value: 'bb', shaded: true, changed: true },
+      { value: 'aa', shaded: false, changed: true },
+    ])
+  })
+
+  it('keeps the shade across a point without a value, and compares past it', () => {
+    const values = new Map([
+      ['c2', 'aa'],
+      ['c4', 'aa'],
+      ['c5', 'bb'],
+      ['c7', 'bb'],
+    ])
+
+    expect(identitiesOf(pointsAt('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'), values)).toEqual([
+      { value: undefined, shaded: false, changed: false },
+      { value: 'aa', shaded: false, changed: false },
+      { value: undefined, shaded: false, changed: false },
+      { value: 'aa', shaded: false, changed: false },
+      { value: 'bb', shaded: true, changed: true },
+      { value: undefined, shaded: true, changed: false },
+      { value: 'bb', shaded: true, changed: false },
+    ])
   })
 })

@@ -16,6 +16,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { useQueries, type QueryClient } from '@tanstack/react-query'
+import { compareStrings } from '../format'
 import { api, unwrap, type Schemas } from './client'
 import { branchFilter, type BranchName } from './commits'
 import { failuresOf } from './failures'
@@ -64,12 +65,16 @@ export async function fetchSeries(
   return readNdjson(body, signal)
 }
 
+export type IdentitiesByCommit = ReadonlyMap<string, string>
+
 export interface Series {
   /**
    * The measurements of `test` for `metric` on `machine`, in no particular order, once they have
    * arrived.
    */
   measurementsOf(metric: string, machine: string, test: string): readonly Measurement[]
+  /** The text-metric values of `test` on `machine`, by commit, once they have arrived. */
+  identitiesOf(machine: string, test: string): IdentitiesByCommit
   /** The selected tests whose measurements are still loading on some machine, for some metric. */
   loading: ReadonlySet<string>
   /** The metrics some of whose measurements are still loading, or could not be loaded. */
@@ -112,6 +117,7 @@ interface Trace {
   metric: string
   machine: string
   test: string
+  text?: true
 }
 
 /**
@@ -127,7 +133,45 @@ function fetchTrace(
   return fetchMeasurements(suite, query, signal)
 }
 
+export function identitiesByCommit(
+  points: readonly Schemas['DataPoint'][],
+  metric: string,
+): IdentitiesByCommit {
+  const byCommit = new Map<string, Set<string>>()
+  for (const { commit, metrics } of points) {
+    const value = metrics[metric]
+    if (typeof value !== 'string') continue
+    let known = byCommit.get(commit)
+    if (known === undefined) byCommit.set(commit, (known = new Set()))
+    known.add(value)
+  }
+  return new Map(
+    [...byCommit].map(([commit, values]) => [commit, [...values].sort(compareStrings).join(', ')]),
+  )
+}
+
+async function fetchIdentities(
+  suite: SuiteRef,
+  { branch, metric, machine, test }: Trace,
+  signal: AbortSignal,
+): Promise<IdentitiesByCommit> {
+  const query = {
+    metric: [metric],
+    machine,
+    test: [test],
+    ...branchFilter(branch),
+    has_ordinal: true,
+  }
+  const points = await slots.run(signal, () => fetchSeries(suite, query, signal))
+  return identitiesByCommit(points, metric)
+}
+
 const NO_MEASUREMENTS: Measurement[] = []
+const NO_IDENTITIES: IdentitiesByCommit = new Map()
+
+const traceKey = (metric: string, machine: string, test: string) =>
+  `${metric}\0${machine}\0${test}`
+const pairKey = (machine: string, test: string) => `${machine}\0${test}`
 
 /**
  * The measurements on `branch` of the `selected` tests for each of `metrics`, on each machine of
@@ -141,24 +185,35 @@ export function useSeries(
   metrics: readonly string[],
   selected: ReadonlySet<string>,
   testsOf: ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>,
+  segmentBy: string | null = null,
 ): Series {
   const traces = useMemo(() => {
     const wanted: Trace[] = []
     if (branch === undefined) return wanted
+    const segmented = new Set<string>()
     for (const metric of metrics) {
       for (const [machine, held] of testsOf.get(metric) ?? []) {
         for (const test of selected) {
-          if (held.has(test)) wanted.push({ branch, metric, machine, test })
+          if (!held.has(test)) continue
+          wanted.push({ branch, metric, machine, test })
+          if (segmentBy !== null) {
+            const pair = pairKey(machine, test)
+            if (!segmented.has(pair)) {
+              segmented.add(pair)
+              wanted.push({ branch, metric: segmentBy, machine, test, text: true })
+            }
+          }
         }
       }
     }
     return wanted
-  }, [branch, metrics, testsOf, selected])
+  }, [branch, metrics, testsOf, selected, segmentBy])
   const combine = useCallback((results: TraceResult[]) => combineTraces(traces, results), [traces])
   return useQueries({
     queries: traces.map((trace) => ({
       queryKey: [...queryKeys.series(suite), trace],
-      queryFn: ({ signal }) => fetchTrace(suite, trace, signal),
+      queryFn: ({ signal }): Promise<TraceData> =>
+        trace.text ? fetchIdentities(suite, trace, signal) : fetchTrace(suite, trace, signal),
       staleTime: Infinity,
       // Kept for as long as the page shows the suite, whose leaving forgets them (GR8; see
       // `forgetGraphData`).
@@ -170,33 +225,35 @@ export function useSeries(
   })
 }
 
+type TraceData = Measurement[] | IdentitiesByCommit
+
 /** The parts of a trace's query result the series is made of. */
 interface TraceResult {
-  data?: Measurement[]
+  data?: TraceData
   error: Error | null
   isFetching: boolean
   refetch: () => unknown
 }
 
-const traceKey = (metric: string, machine: string, test: string) =>
-  `${metric}\0${machine}\0${test}`
-
 /** The series of `traces`, from the results of their queries, in order. */
 function combineTraces(traces: Trace[], results: TraceResult[]): Series {
   const measurements = new Map<string, readonly Measurement[]>()
+  const identities = new Map<string, IdentitiesByCommit>()
   const loading = new Set<string>()
   const unsettled = new Set<string>()
   results.forEach(({ data, error, isFetching }, i) => {
-    const { metric, machine, test } = traces[i]
-    if (data !== undefined) measurements.set(traceKey(metric, machine, test), data)
+    const { metric, machine, test, text } = traces[i]
+    if (Array.isArray(data)) measurements.set(traceKey(metric, machine, test), data)
+    else if (data !== undefined) identities.set(pairKey(machine, test), data)
     // Until its measurements have arrived, or it has failed and is not being fetched again.
     const pending = isFetching || (data === undefined && error === null)
     if (pending) loading.add(test)
-    if (pending || error !== null) unsettled.add(metric)
+    if (!text && (pending || error !== null)) unsettled.add(metric)
   })
   return {
     measurementsOf: (metric, machine, test) =>
       measurements.get(traceKey(metric, machine, test)) ?? NO_MEASUREMENTS,
+    identitiesOf: (machine, test) => identities.get(pairKey(machine, test)) ?? NO_IDENTITIES,
     loading,
     unsettled,
     ...failuresOf(results),
