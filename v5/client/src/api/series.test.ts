@@ -1,7 +1,7 @@
 import { HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from './client'
-import { fetchMeasurements, fetchSeries } from './series'
+import { fetchMeasurements, fetchSeries, identitiesByCommit } from './series'
 import { errorResponse, mockSeries, ndjsonResponse } from '../test/mock-api'
 import { server } from '../test/server'
 import { REF } from '../test/fixtures'
@@ -85,5 +85,22 @@ describe('fetchMeasurements', () => {
       { commit: 'c10', run: 'run-c10', measured: '2026-08-25T14:22:41Z', value: 7 },
     ])
     expect(url?.searchParams.getAll('metric')).toEqual(['instructions'])
+  })
+})
+
+describe('identitiesByCommit', () => {
+  it('joins distinct values at a commit sorted by code point', () => {
+    const points = [
+      { ...pointAt('c10', 10, 1), metrics: { hash: 'bbb' } },
+      { ...pointAt('c10', 10, 1), metrics: { hash: 'aaa' } },
+      { ...pointAt('c10', 10, 1), metrics: { hash: 'bbb' } },
+      { ...pointAt('c20', 20, 2), metrics: { hash: 'ccc' } },
+    ]
+    expect(identitiesByCommit(points, 'hash')).toEqual(
+      new Map([
+        ['c10', 'aaa, bbb'],
+        ['c20', 'ccc'],
+      ]),
+    )
   })
 })

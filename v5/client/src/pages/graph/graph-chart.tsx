@@ -13,7 +13,7 @@ import type { Aggregation } from '../../aggregation'
 import type { MarkedRegression } from '../../api/regressions'
 import type { MachineLabels } from '../../api/machines'
 import type { Scaffold } from '../../api/scaffold'
-import type { Measurement, Series } from '../../api/series'
+import type { IdentitiesByCommit, Measurement, Series } from '../../api/series'
 import type { Suite } from '../../api/suites'
 import { colorOfName } from '../../chart-colors'
 import { traceMode, useMarkers } from '../../chart-markers'
@@ -37,6 +37,7 @@ import {
   plotlyTrace,
   regressionMarkers,
   regressionShapes,
+  segmentTrace,
   withEmphasis,
   type BaselineLine,
   type Circled,
@@ -63,6 +64,7 @@ interface Props {
   selected: readonly string[]
   scaffold: Scaffold
   series: Series
+  segmentBy: Metric | null
   sampleAgg: Aggregation
   runAgg: Aggregation
   /**
@@ -160,9 +162,12 @@ function pointsFor(
 interface BuiltTrace {
   metric: Metric
   points: Point[]
+  segmentMetric: Metric | undefined
+  segmentValues: IdentitiesByCommit | undefined
   machineIndex: number
   machineLabel: string
   data: Partial<PlotData>
+  segments: Partial<PlotData> | null
 }
 
 /**
@@ -175,41 +180,58 @@ class TraceStore {
   private built = new Map<string, BuiltTrace>()
   private displayValue: DisplayValue | null = null
 
-  build(traces: Trace[], displayValue: DisplayValue): Partial<PlotData>[] {
+  build(
+    traces: Trace[],
+    displayValue: DisplayValue,
+  ): { data: Partial<PlotData>; segments: Partial<PlotData> | null }[] {
     if (displayValue !== this.displayValue) this.built.clear()
     this.displayValue = displayValue
     const kept = new Map<string, BuiltTrace>()
-    const data = traces.map((trace) => {
+    const entries = traces.map((trace) => {
       // By test, which gives the trace's colour too (GR1).
       const key = `${trace.metric.name}\0${trace.machine}\0${trace.test}`
       const known = this.built.get(key)
-      const { metric, points, machineIndex, machineLabel } = trace
+      const { metric, points, segmentBy, machineIndex, machineLabel } = trace
+      const segmentMetric = segmentBy?.metric
+      const segmentValues = segmentBy?.values
       const entry =
         known?.points === points &&
         known.metric === metric &&
+        known.segmentMetric === segmentMetric &&
+        known.segmentValues === segmentValues &&
         known.machineIndex === machineIndex &&
         known.machineLabel === machineLabel
           ? known
-          : { metric, points, machineIndex, machineLabel, data: plotlyTrace(trace, displayValue) }
+          : {
+              metric,
+              points,
+              segmentMetric,
+              segmentValues,
+              machineIndex,
+              machineLabel,
+              data: plotlyTrace(trace, displayValue),
+              segments: segmentTrace(trace),
+            }
       kept.set(key, entry)
-      return entry.data
+      return entry
     })
     this.built = kept
-    return data
+    return entries
   }
 }
 
 /** What a curve of the chart is, for an event on it to be understood. */
 type Curve =
   | { kind: 'trace'; trace: Trace }
+  | { kind: 'segments'; test: string }
   | { kind: 'circle'; test: string }
   | { kind: 'baseline'; test: string }
   | { kind: 'regression'; uuid: string; metric: string }
 
-/** The test a curve draws, or marks, if any: a circle fades with its trace (GR7, GR16). */
+/** The test a curve draws, or marks, if any (GR7, GR16). */
 function testOf(curve: Curve): string | null {
   if (curve.kind === 'trace') return curve.trace.test
-  return curve.kind === 'circle' || curve.kind === 'baseline' ? curve.test : null
+  return curve.kind === 'regression' ? null : curve.test
 }
 
 /** A point of a trace, by the trace's metric, machine and test and the point's commit. */
@@ -281,6 +303,7 @@ export function GraphChart({
   selected,
   scaffold,
   series: latest,
+  segmentBy,
   sampleAgg,
   runAgg,
   settled,
@@ -299,7 +322,7 @@ export function GraphChart({
   const { commits, listed } = scaffold
   const series = useThrottled(
     latest,
-    [schema?.name, ...metrics.map((metric) => metric.name)].join('\0'),
+    [schema?.name, segmentBy?.name, ...metrics.map((metric) => metric.name)].join('\0'),
     latest.loading.size > 0,
     REDRAW_INTERVAL_MS,
   )
@@ -333,12 +356,26 @@ export function GraphChart({
             machineIndex,
             color: colorOfName(test),
             points,
+            segmentBy: segmentBy
+              ? { metric: segmentBy, values: series.identitiesOf(machine, test) }
+              : undefined,
           })
         }
       })
     })
     return drawn
-  }, [metrics, machines, labelOfMachine, listed, series, selected, positions, sampleAgg, runAgg])
+  }, [
+    metrics,
+    machines,
+    labelOfMachine,
+    listed,
+    series,
+    segmentBy,
+    selected,
+    positions,
+    sampleAgg,
+    runAgg,
+  ])
 
   // In each panel, a line per baseline drawn there and selected test it has a value for, once that
   // test's data has arrived.
@@ -423,9 +460,11 @@ export function GraphChart({
   )
   const traceData = useMemo(
     () =>
-      built.map((data, i) => {
+      built.flatMap(({ data, segments }, i) => {
         const { points, panel } = traces[i]
-        return { ...data, mode: traceMode(points.length, markers), yaxis: panelAxes(panel).values }
+        const yaxis = panelAxes(panel).values
+        const main = { ...data, mode: traceMode(points.length, markers), yaxis }
+        return segments ? [main, { ...segments, yaxis }] : [main]
       }),
     [built, traces, markers],
   )
@@ -442,12 +481,16 @@ export function GraphChart({
       data: [...lineData, ...traceData, ...circleData, ...markerData],
       curves: [
         ...lines.map(({ test }): Curve => ({ kind: 'baseline', test })),
-        ...traces.map((trace): Curve => ({ kind: 'trace', trace })),
+        ...traces.flatMap((trace, i): Curve[] =>
+          built[i].segments
+            ? [{ kind: 'trace', trace }, { kind: 'segments', test: trace.test }]
+            : [{ kind: 'trace', trace }],
+        ),
         ...circles.map(({ trace }): Curve => ({ kind: 'circle', test: trace.test })),
         ...marks.map(({ uuid, metric }): Curve => ({ kind: 'regression', uuid, metric })),
       ],
     }),
-    [traceData, circleData, lineData, markerData, traces, circles, lines, marks],
+    [traceData, built, circleData, lineData, markerData, traces, circles, lines, marks],
   )
 
   // The test hovered in the table, emphasized over the others, as long as it is drawn (GR7). Its

@@ -87,3 +87,25 @@ export function pointsOf(
   }
   return points.sort((a, b) => a.position - b.position)
 }
+
+export interface Identity {
+  value: string | undefined
+  shaded: boolean
+  changed: boolean
+}
+
+/** The identity of each point among `points`, alternating shade across changes in `valuesByCommit`. */
+export function identitiesOf(
+  points: readonly Point[],
+  valuesByCommit: ReadonlyMap<string, string>,
+): Identity[] {
+  let lastValue: string | undefined
+  let shaded = false
+  return points.map(({ commit }) => {
+    const value = valuesByCommit.get(commit)
+    const changed = value !== undefined && lastValue !== undefined && value !== lastValue
+    if (changed) shaded = !shaded
+    if (value !== undefined) lastValue = value
+    return { value, shaded, changed }
+  })
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TRACE_COLORS, colorOfName, traceColor } from './chart-colors'
+import { TRACE_COLORS, colorOfName, darkerShade, traceColor } from './chart-colors'
 
 /** The relative luminance of a `#rrggbb` colour, as WCAG defines it. */
 function luminance(hex: string): number {
@@ -33,5 +33,17 @@ describe('colorOfName', () => {
   it('spreads names over every colour', () => {
     const names = Array.from({ length: 200 }, (_, i) => `BM_test/${i}`)
     expect(new Set(names.map(colorOfName)).size).toBe(TRACE_COLORS.length)
+  })
+})
+
+describe('darkerShade', () => {
+  it('halves each channel, keeping the hue', () => {
+    expect(darkerShade('#1f77b4')).toBe('#103c5a')
+    expect(darkerShade('#ffffff')).toBe('#808080')
+    expect(darkerShade('#000000')).toBe('#000000')
+  })
+
+  it('tells every trace colour apart from its shade', () => {
+    for (const color of TRACE_COLORS) expect(darkerShade(color)).not.toBe(color)
   })
 })

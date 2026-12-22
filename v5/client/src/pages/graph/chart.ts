@@ -5,12 +5,13 @@
 
 import type { Data, DTickValue, Layout, LayoutAxis, PlotData, Shape, YAxisName } from 'plotly.js'
 import type { BranchName } from '../../api/commits'
+import { darkerShade } from '../../chart-colors'
 import { markerOf, MAX_DISPLAYED_MARKERS } from '../../chart-markers'
 import { noDataAnnotations } from '../../components/plot-annotations'
 import { escapeHtml, plural, regressionTitle } from '../../format'
 import type { RegressionState } from '../../regression-states'
 import { formatMeasuredValue, labelOf, shortUnit, type Metric } from '../../schema'
-import type { Point } from './points'
+import { identitiesOf, type Identity, type Point } from './points'
 
 /**
  * An axis over `axis` spanning its part of the plot from 0 to 1 whatever its zoom, which is not
@@ -55,10 +56,16 @@ export interface Trace {
   machineIndex: number
   color: string
   points: Point[]
+  segmentBy?: { metric: Metric; values: ReadonlyMap<string, string> }
 }
 
 /** The text a chart shows of a commit: its display value (AR6). */
 export type DisplayValue = (commit: string) => string
+
+function identityLine({ value, changed }: Identity, metric: Metric): string {
+  if (value === undefined) return ''
+  return `${escapeHtml(labelOf(metric))}: ${escapeHtml(value)}${changed ? ' (changed)' : ''}<br>`
+}
 
 /**
  * A trace as Plotly draws it, but for its `mode` (see `traceMode` in chart-markers.ts), which
@@ -70,34 +77,79 @@ export type DisplayValue = (commit: string) => string
  * the template (see chart.tsx).
  */
 export function plotlyTrace(
-  { metric, test, machineLabel, machineIndex, color, points }: Trace,
+  { metric, test, machineLabel, machineIndex, color, points, segmentBy }: Trace,
   displayValue: DisplayValue,
 ): Partial<PlotData> {
   const escapedTest = escapeHtml(test)
   const escapedMachine = escapeHtml(machineLabel)
+  const identities = segmentBy && identitiesOf(points, segmentBy.values)
+  const darker = darkerShade(color)
   return {
     type: 'scatter',
     name: `${escapedTest} - ${escapedMachine}`,
     x: points.map((point) => point.commit),
     y: points.map((point) => point.value),
-    customdata: points.map((point) => [
+    customdata: points.map((point, i) => [
       escapeHtml(displayValue(point.commit)),
       labelledValue(point.value, metric),
       plural(point.runs, 'run'),
       escapedTest,
       escapedMachine,
+      identities && segmentBy ? identityLine(identities[i], segmentBy.metric) : '',
     ]),
     hovertemplate:
       '<b>%{customdata[3]}</b><br>Machine: %{customdata[4]}<br>' +
       'Commit: %{customdata[0]}<br>%{customdata[1]} (%{customdata[2]})<br>' +
-      '<i>Click for details</i><extra></extra>',
+      '%{customdata[5]}<i>Click for details</i><extra></extra>',
     line: { color, width: 1.5 },
     marker: {
-      color,
+      color: identities?.some((id) => id.shaded)
+        ? identities.map((id) => (id.shaded ? darker : color))
+        : color,
       size: 6,
       symbol: markerOf(machineIndex).symbol,
       maxdisplayed: MAX_DISPLAYED_MARKERS,
     },
+  }
+}
+
+/** The darker-shaded line segments of `trace`, or null if none are shaded. */
+export function segmentTrace({
+  test,
+  machineLabel,
+  panel,
+  color,
+  points,
+  segmentBy,
+}: Trace): Partial<PlotData> | null {
+  if (segmentBy === undefined) return null
+  const identities = identitiesOf(points, segmentBy.values)
+  const x: string[] = []
+  const y: (number | null)[] = []
+  for (let i = 1; i < points.length; i++) {
+    if (!identities[i].shaded) continue
+    if (!identities[i - 1].shaded) {
+      if (x.length > 0) {
+        x.push(x[x.length - 1])
+        y.push(null)
+      }
+      x.push(points[i - 1].commit)
+      y.push(points[i - 1].value)
+    }
+    x.push(points[i].commit)
+    y.push(points[i].value)
+  }
+  if (x.length === 0) return null
+  return {
+    type: 'scatter',
+    mode: 'lines',
+    name: `${escapeHtml(test)} - ${escapeHtml(machineLabel)} - segments`,
+    yaxis: panelAxes(panel).values,
+    x,
+    y,
+    connectgaps: false,
+    hoverinfo: 'skip',
+    line: { color: darkerShade(color), width: 1.5 },
   }
 }
 
